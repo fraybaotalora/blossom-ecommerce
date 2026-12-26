@@ -1,4 +1,6 @@
-package com.blossom.ecommerce.shared.domain;
+package com.blossom.ecommerce.shared.web;
+
+import com.blossom.ecommerce.shared.exceptions.DomainException;
 
 /** A zero-based page request. */
 public record PageQuery(int page, int size) {

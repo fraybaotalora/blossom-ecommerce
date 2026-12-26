@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.identity.infrastructure.persistence;
+package com.blossom.ecommerce.identity.repository.entity;
 
 import com.blossom.ecommerce.identity.domain.Role;
 import jakarta.persistence.Column;

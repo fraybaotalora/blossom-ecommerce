@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.shared.domain;
+package com.blossom.ecommerce.shared.exceptions;
 
 /** A requested resource does not exist. */
 public class NotFoundException extends DomainException {

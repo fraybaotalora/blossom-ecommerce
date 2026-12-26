@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.shared.controller;
+package com.blossom.ecommerce.shared.configuration;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
@@ -9,9 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.blossom.ecommerce.shared.domain.ConflictException;
-import com.blossom.ecommerce.shared.domain.DomainException;
-import com.blossom.ecommerce.shared.domain.NotFoundException;
+import com.blossom.ecommerce.shared.exceptions.ConflictException;
+import com.blossom.ecommerce.shared.exceptions.DomainException;
+import com.blossom.ecommerce.shared.exceptions.NotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

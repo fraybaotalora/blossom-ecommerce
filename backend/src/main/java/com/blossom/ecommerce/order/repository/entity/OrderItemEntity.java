@@ -1,6 +1,6 @@
-package com.blossom.ecommerce.order.infrastructure.persistence;
+package com.blossom.ecommerce.order.repository.entity;
 
-import com.blossom.ecommerce.product.infrastructure.persistence.ProductEntity;
+import com.blossom.ecommerce.product.repository.entity.ProductEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

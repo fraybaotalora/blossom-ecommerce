@@ -148,7 +148,7 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 
 ## Design decisions
 
-- **Modules by feature.** `identity`, `product` and `order` are separate packages with their own layers. Domain code does not depend on Spring or JPA.
+- **Modules by feature.** `identity`, `product` and `order` are separate packages. Inside each one, `domain` holds the business types and `repository` the persistence (`entity` for the JPA classes). `shared` holds what every module uses: `configuration`, `exceptions` and `web`. Domain code does not depend on Spring or JPA.
 - **Product inheritance in a single table.** Searches read every product without joins. The cost is nullable columns, so `CHECK` constraints require `stock` for physical products and `download_url` for digital ones.
 - **Order items are an entity, not a plain many-to-many.** Each one stores its quantity and a copy of the product name and price, so editing a product never changes past orders.
 - **Products have an `active` flag.** Products that were already sold must stay in the database to keep the order history valid, so they will be deactivated rather than deleted.
