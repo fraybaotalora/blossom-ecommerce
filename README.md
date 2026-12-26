@@ -13,19 +13,21 @@ This README grows with the project and only describes what already works.
 - [x] Project foundation: Spring Boot, PostgreSQL and test setup
 - [x] CI pipeline with coverage and Sonar analysis
 - [x] Data model and shared error handling
-- [ ] Users and JWT security
+- [x] Users and JWT security
 - [ ] Product management and search
 - [ ] Orders and order history
 - [ ] React frontend
 - [ ] Docker packaging for the whole application
 
-There are no business endpoints yet; they will be documented here as they are added.
+Registration and login work. Product and order endpoints are not available yet; their access rules are already in place.
 
 ## Tech stack
 
 | Area | Technology |
 |---|---|
 | Backend | Java 25, Spring Boot 4.2, Spring Data JPA (Hibernate), MapStruct, Lombok |
+| Security | Spring Security, JWT (OAuth2 resource server), BCrypt |
+| API documentation | OpenAPI and Swagger UI (springdoc) |
 | Database | PostgreSQL 18, Flyway migrations |
 | Testing | JUnit, AssertJ, MockMvc, Testcontainers, JaCoCo |
 | CI | GitHub Actions, SonarQube Cloud |
@@ -50,7 +52,7 @@ Requirements: JDK 25, Maven and Docker with Compose.
    mvn spring-boot:run
    ```
 
-The API listens on `http://localhost:8080`. Flyway creates the schema on the first start.
+The API listens on `http://localhost:8080`. Flyway creates the schema and loads the demo data on the first start.
 
 If Maven does not run on Java 25 (check with `mvn -v`), point `JAVA_HOME` to a JDK 25 first.
 
@@ -65,12 +67,65 @@ The defaults work without any setup. They are for local development only.
 | `DB_NAME` | `ecommerce` | Database name |
 | `DB_USER` | `ecommerce` | Database user |
 | `DB_PASSWORD` | `ecommerce` | Database password |
+| `JWT_SECRET` | none | Key that signs the access tokens, at least 32 bytes |
+| `JWT_EXPIRATION` | `PT1H` | Token lifetime (ISO-8601 duration) |
+
+`JWT_SECRET` has no default on purpose. Without it, the backend generates a random key at startup and logs a warning: the project runs, but tokens stop being valid after a restart. A value shorter than 32 bytes stops the startup. To generate one:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 32)"
+```
 
 To change them, copy `.env.example` to `.env`. Compose reads that file automatically, but the backend does not, so export the values before starting it (from the repository root):
 
 ```bash
 set -a; source .env; set +a
 ```
+
+## API
+
+Swagger UI is at `http://localhost:8080/swagger-ui.html` and the OpenAPI document at `/v3/api-docs`. To call protected endpoints from Swagger UI, log in, copy the `accessToken` and paste it into **Authorize**.
+
+| Method | Path | Access | Success |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | `201` with the new user, always a `CUSTOMER` |
+| `POST` | `/api/auth/login` | Public | `200` with the token and the user |
+
+Apart from those two and the API documentation, every route needs an `Authorization: Bearer <token>` header. Reading `/api/products/**` is public, and writing to it requires the `ADMIN` role.
+
+Register an account. The password needs at least 8 characters and at most 72 bytes in UTF-8:
+
+```bash
+curl -i http://localhost:8080/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Jane Doe","email":"jane@example.com","password":"choose-a-password"}'
+```
+
+Log in:
+
+```bash
+curl http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"jane@example.com","password":"choose-a-password"}'
+```
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "user": { "id": 3, "name": "Jane Doe", "email": "jane@example.com", "role": "CUSTOMER" }
+}
+```
+
+### Demo accounts
+
+| Email | Password | Role |
+|---|---|---|
+| `admin@blossom.demo` | `Admin123!` | `ADMIN` |
+| `customer@blossom.demo` | `Customer123!` | `CUSTOMER` |
+
+These are public accounts for trying the application locally. **They must not be used in production.** The same migration loads twelve sample products.
 
 ## Tests
 
@@ -142,13 +197,20 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 | Status | Meaning |
 |---|---|
 | `400` | Invalid input or broken business rule |
+| `401` | Missing, invalid or expired token, or wrong email or password |
+| `403` | The role does not allow the action |
 | `404` | Resource or route not found |
 | `409` | Conflict with the current state, including concurrent updates |
 | `500` | Unexpected error; details are logged, never returned |
 
 ## Design decisions
 
-- **Modules by feature.** `identity`, `product` and `order` are separate packages. Inside each one, `domain` holds the business types and `repository` the persistence (`entity` for the JPA classes). `shared` holds what every module uses: `configuration`, `exceptions` and `web`. Domain code does not depend on Spring or JPA.
+- **Modules by feature.** `identity`, `product` and `order` are separate packages with the same layout: `controller` (with `dto` and `mapper`), `service` (`*Service` use cases, with `command` and `result`), `domain` (models), `database` (`*DatabaseService` interfaces and their implementations), `repository` (Spring Data and `entity`), `mapper` (domain to entity) and `exceptions`. Services depend on interfaces, never on JPA, BCrypt or JWT classes, and domain code does not depend on Spring or JPA.
+- **Access rules in one place.** What protects the whole API (filter chain, token validation, `401` and `403` responses) lives in `shared/security`. `identity` only keeps what belongs to accounts, such as password hashing and token issuing.
+- **Stateless JWT with Spring's resource server.** Tokens are signed with HS256 and carry the user id and the role, so no session or user lookup is needed per request. The cost is that a token stays valid until it expires. One shared key is enough because the same application issues and validates the tokens; with separate services, a private and public key pair (RS256) would let them validate tokens without being able to issue them.
+- **CSRF protection is off.** CSRF relies on credentials the browser sends on its own, such as cookies; this API only reads a bearer token added by the client.
+- **Login does not reveal which accounts exist.** A wrong password and an unknown email get the same response, and both compare a BCrypt hash so they take a similar time. Registration does report a taken email, with `409`.
+- **The database has the last word on duplicate emails.** Emails are stored in lowercase and trimmed. If two registrations pass the check at the same time, the unique constraint rejects one and it still gets a `409`.
 - **Product inheritance in a single table.** Searches read every product without joins. The cost is nullable columns, so `CHECK` constraints require `stock` for physical products and `download_url` for digital ones.
 - **Order items are an entity, not a plain many-to-many.** Each one stores its quantity and a copy of the product name and price, so editing a product never changes past orders.
 - **Products have an `active` flag.** Products that were already sold must stay in the database to keep the order history valid, so they will be deactivated rather than deleted.
@@ -158,5 +220,7 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 
 ## Challenges
 
+- **Errors raised before the controllers.** Security filters run outside the reach of the exception handler, so they have their own `ProblemDetail` responses. In the other direction, the handler for unexpected errors would have turned a security exception thrown by a controller into a `500`; it now lets those reach the filters.
+- **BCrypt stops at 72 bytes.** Characters outside ASCII take more than one byte, so the limit is validated in bytes and reported as a `400`.
 - **Testcontainers on Colima.** Its helper container could not mount the Docker socket from the macOS path. The `integration` Maven profile sets the path used inside the virtual machine.
 - **Fast builds and real coverage.** Integration tests need Docker, but a normal build should not. They run in a separate Maven profile, which also enforces the coverage threshold because it is the only run that measures all the tests.
