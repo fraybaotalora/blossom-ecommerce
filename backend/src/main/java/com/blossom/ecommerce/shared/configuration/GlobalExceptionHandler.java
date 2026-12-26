@@ -3,6 +3,7 @@ package com.blossom.ecommerce.shared.configuration;
 import com.blossom.ecommerce.shared.exceptions.ConflictException;
 import com.blossom.ecommerce.shared.exceptions.DomainException;
 import com.blossom.ecommerce.shared.exceptions.NotFoundException;
+import com.blossom.ecommerce.shared.exceptions.UnprocessableException;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     ProblemDetail handleConflict(ConflictException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(UnprocessableException.class)
+    ProblemDetail handleUnprocessable(UnprocessableException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
     }
 
     /** Left to the security filters, which answer 401 or 403. Without this they would end up as 500. */

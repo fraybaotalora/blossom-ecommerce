@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.blossom.ecommerce.order.exceptions.IdempotencyKeyReusedException;
 import com.blossom.ecommerce.shared.exceptions.ConflictException;
 import com.blossom.ecommerce.shared.exceptions.DomainException;
 import com.blossom.ecommerce.shared.exceptions.NotFoundException;
@@ -101,6 +102,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void mapsIdempotencyKeyReusedToUnprocessableContentWithItsDetail() throws Exception {
+        mockMvc.perform(get("/idempotency-reused"))
+                .andExpect(status().is(422))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.detail").value("The Idempotency-Key was already used for an order with "
+                        + "different products or quantities"));
+    }
+
+    @Test
     void mapsOptimisticLockingFailureToConflict() throws Exception {
         mockMvc.perform(get("/stale"))
                 .andExpect(status().isConflict())
@@ -171,6 +182,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/denied")
         void denied() {
             throw new AccessDeniedException("Denied");
+        }
+
+        @GetMapping("/idempotency-reused")
+        void idempotencyKeyReused() {
+            throw new IdempotencyKeyReusedException();
         }
 
         @GetMapping("/stale")

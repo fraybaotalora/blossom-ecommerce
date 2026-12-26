@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.blossom.ecommerce.order.domain.Order;
+import com.blossom.ecommerce.order.exceptions.IdempotencyKeyReusedException;
 import com.blossom.ecommerce.order.exceptions.ProductNotAvailableException;
 import com.blossom.ecommerce.order.service.CreateOrderService;
 import com.blossom.ecommerce.order.service.command.CreateOrderCommand;
@@ -128,11 +129,69 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void twentySimultaneousIdenticalPurchasesWithOneKeyReturnTheSameOrderAndTakeTheStockOnce() throws Exception {
+        long product = physicalProduct("Keyed lamp", 1000);
+        long buyer = buyer();
+        UUID key = UUID.randomUUID();
+
+        List<Outcome> outcomes = purchaseAll(Collections.nCopies(20, keyedPurchase(buyer, key, item(product, 2))));
+
+        assertThat(succeeded(outcomes)).isEqualTo(20);
+        assertThat(failures(outcomes)).isEmpty();
+        assertThat(distinctOrderIds(outcomes)).hasSize(1);
+        assertThat(ordersOf(buyer)).isEqualTo(1);
+        assertThat(stockOf(product)).isEqualTo(998);
+        assertThat(quantitySoldOf(product)).isEqualTo(2);
+    }
+
+    @Test
+    void twentySimultaneousIdenticalPurchasesWithOneKeyReturnTheSameOrderWhenTheStockIsForOneOnly()
+            throws Exception {
+        long product = physicalProduct("Last lamp", 1);
+        long buyer = buyer();
+        UUID key = UUID.randomUUID();
+
+        List<Outcome> outcomes = purchaseAll(Collections.nCopies(20, keyedPurchase(buyer, key, item(product, 1))));
+
+        assertThat(succeeded(outcomes)).isEqualTo(20);
+        assertThat(failures(outcomes)).isEmpty();
+        assertThat(distinctOrderIds(outcomes)).hasSize(1);
+        assertThat(ordersOf(buyer)).isEqualTo(1);
+        assertThat(stockOf(product)).isZero();
+    }
+
+    @Test
+    void simultaneousPurchasesWithOneKeyAndDifferentProductsLetExactlyOneSucceed() throws Exception {
+        // Twenty different products: no two purchases share a lock, so they race on the key itself.
+        List<Long> products = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            products.add(physicalProduct("Keyed lamp " + i, 100));
+        }
+        long buyer = buyer();
+        UUID key = UUID.randomUUID();
+        List<Callable<Order>> purchases = new ArrayList<>();
+        for (long product : products) {
+            purchases.add(keyedPurchase(buyer, key, item(product, 1)));
+        }
+
+        List<Outcome> outcomes = purchaseAll(purchases);
+
+        assertThat(succeeded(outcomes)).isEqualTo(1);
+        assertThat(failures(outcomes)).hasSize(19)
+                .allSatisfy(failure -> assertThat(failure).isInstanceOf(IdempotencyKeyReusedException.class));
+        assertThat(ordersOf(buyer)).isEqualTo(1);
+        assertThat(quantitySoldOfAll(products)).isEqualTo(1);
+        assertThat(stocksOf(products)).filteredOn(stock -> stock == 99).hasSize(1);
+        assertThat(stocksOf(products)).filteredOn(stock -> stock == 100).hasSize(19);
+    }
+
+    @Test
     void anOrderWhoseLastItemHasNotEnoughStockLeavesNothingBehind() {
         long plenty = physicalProduct("Plenty lamp", 5);
         long scarce = physicalProduct("Scarce lamp", 1);
         long buyer = buyer();
-        CreateOrderCommand command = new CreateOrderCommand(buyer, List.of(item(plenty, 2), item(scarce, 3)));
+        CreateOrderCommand command = new CreateOrderCommand(buyer, List.of(item(plenty, 2), item(scarce, 3)),
+                UUID.randomUUID());
 
         assertThatThrownBy(() -> createOrderService.create(command))
                 .isInstanceOf(InsufficientStockException.class);
@@ -145,7 +204,8 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
     void anOrderWhoseLastItemIsUnavailableLeavesNothingBehind() {
         long plenty = physicalProduct("Plenty lamp", 5);
         long buyer = buyer();
-        CreateOrderCommand command = new CreateOrderCommand(buyer, List.of(item(plenty, 2), item(NO_PRODUCT, 1)));
+        CreateOrderCommand command = new CreateOrderCommand(buyer, List.of(item(plenty, 2), item(NO_PRODUCT, 1)),
+                UUID.randomUUID());
 
         assertThatThrownBy(() -> createOrderService.create(command))
                 .isInstanceOf(ProductNotAvailableException.class)
@@ -160,7 +220,7 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
         PhysicalProduct readBeforePurchase =
                 (PhysicalProduct) productDatabaseService.findActiveById(product).orElseThrow();
         long buyer = buyer();
-        createOrderService.create(new CreateOrderCommand(buyer, List.of(item(product, 2))));
+        createOrderService.create(new CreateOrderCommand(buyer, List.of(item(product, 2)), UUID.randomUUID()));
         readBeforePurchase.change("Edited lamp", "Edited", Category.HOME, new BigDecimal("12.00"), 9, null);
 
         assertThatThrownBy(() -> productDatabaseService.save(readBeforePurchase))
@@ -205,7 +265,12 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
     }
 
     private Callable<Order> purchase(long buyer, List<OrderItemCommand> items) {
-        return () -> createOrderService.create(new CreateOrderCommand(buyer, items));
+        return () -> createOrderService.create(new CreateOrderCommand(buyer, items, UUID.randomUUID()));
+    }
+
+    private Callable<Order> keyedPurchase(long buyer, UUID key, OrderItemCommand... items) {
+        List<OrderItemCommand> list = List.of(items);
+        return () -> createOrderService.create(new CreateOrderCommand(buyer, list, key));
     }
 
     /** Starts every purchase at the same moment and returns how each one ended. */
@@ -259,6 +324,10 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
         return outcomes.stream().filter(outcome -> outcome.order() != null).count();
     }
 
+    private static List<Long> distinctOrderIds(List<Outcome> outcomes) {
+        return outcomes.stream().map(outcome -> outcome.order().getId()).distinct().toList();
+    }
+
     private static List<Throwable> failures(List<Outcome> outcomes) {
         return outcomes.stream().map(Outcome::failure).filter(failure -> failure != null).toList();
     }
@@ -269,6 +338,14 @@ class OrderConcurrencyIT extends AbstractIntegrationTest {
 
     private long ordersOf(long buyer) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM orders WHERE user_id = ?", Long.class, buyer);
+    }
+
+    private long quantitySoldOfAll(List<Long> productIds) {
+        return productIds.stream().mapToLong(this::quantitySoldOf).sum();
+    }
+
+    private List<Integer> stocksOf(List<Long> productIds) {
+        return productIds.stream().map(this::stockOf).toList();
     }
 
     private long quantitySoldOf(long productId) {
