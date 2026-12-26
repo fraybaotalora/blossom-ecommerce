@@ -11,7 +11,9 @@ import com.blossom.ecommerce.product.service.GetProductService;
 import com.blossom.ecommerce.product.service.SearchProductsService;
 import com.blossom.ecommerce.product.service.UpdateProductService;
 import com.blossom.ecommerce.shared.security.SecurityConfiguration;
+import com.blossom.ecommerce.shared.web.InvalidInputResponse;
 import com.blossom.ecommerce.shared.web.PageResponse;
+import com.blossom.ecommerce.shared.web.UnauthorizedResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -130,22 +132,6 @@ public class ProductController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         deleteProductService.delete(id);
-    }
-
-    @Target(ElementType.METHOD)
-    @Retention(RetentionPolicy.RUNTIME)
-    @ApiResponse(responseCode = "400", description = "Invalid input",
-            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
-    private @interface InvalidInputResponse {
-    }
-
-    @Target(ElementType.METHOD)
-    @Retention(RetentionPolicy.RUNTIME)
-    @ApiResponse(responseCode = "401", description = "Missing or invalid token",
-            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
-    private @interface UnauthorizedResponse {
     }
 
     @Target(ElementType.METHOD)

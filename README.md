@@ -16,11 +16,11 @@ This README grows with the project and only describes what already works.
 - [x] Users and JWT security
 - [x] Product management
 - [x] Product search
-- [ ] Orders and order history
+- [x] Orders and order history
 - [ ] React frontend
 - [ ] Docker packaging for the whole application
 
-Registration, login, product management and product search work. The order endpoints are not available yet.
+The backend covers registration, login, product management, product search, orders and the order history. There is no frontend yet.
 
 ## Tech stack
 
@@ -96,6 +96,8 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html` and the OpenAPI documen
 | `POST` | `/api/products` | `ADMIN` | `201` with the product and a `Location` header |
 | `PUT` | `/api/products/{id}` | `ADMIN` | `200` with the updated product |
 | `DELETE` | `/api/products/{id}` | `ADMIN` | `204` |
+| `POST` | `/api/orders` | Authenticated | `201` with the order |
+| `GET` | `/api/orders/me` | Authenticated | `200` with a page of your orders |
 
 Apart from registration, login, reading products and the API documentation, every route needs an `Authorization: Bearer <token>` header. Writing to `/api/products/**` requires the `ADMIN` role.
 
@@ -212,6 +214,52 @@ curl 'http://localhost:8080/api/products?name=er&category=HOME&maxPrice=50&page=
 
 No match, or a page past the last one, is a `200` with an empty `content`. `downloadUrl` is never included, not even for administrators.
 
+### Orders
+
+Any logged-in user can buy, administrators included. The order belongs to the user of the token. Send only product ids and quantities; prices and names are read on the server, and any other field is ignored:
+
+```bash
+curl -i http://localhost:8080/api/orders \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
+```
+
+The response lists what was bought at the price of that moment. The values below are illustrative:
+
+```json
+{
+  "id": 1,
+  "createdAt": "2026-12-26T17:54:28.642544Z",
+  "items": [
+    { "productId": 1, "productName": "Ceramic Mug", "unitPrice": 12.50, "quantity": 2, "subtotal": 25.00 },
+    { "productId": 2, "productName": "Cooking Guide", "unitPrice": 9.00, "quantity": 1, "subtotal": 9.00 }
+  ],
+  "total": 34.00
+}
+```
+
+| Field | Rule |
+|---|---|
+| `items` | Required, from 1 to 50, each product only once |
+| `productId` | Required |
+| `quantity` | Required whole number, from 1 to 1000 |
+
+An order is placed completely or not at all. It is rejected with a `409` when:
+
+| Case | `detail` |
+|---|---|
+| A product does not exist or was deleted | `Product 99 is not available` |
+| A physical product has fewer units than requested | `Not enough stock of "Desk Lamp" (product 5). Units available: 3` |
+
+Digital products have no stock, so they are never limited by it.
+
+`GET /api/orders/me` returns your own orders, newest first, in the same shape as above inside a page. It takes `page` and `size` with the same limits and defaults as the product search:
+
+```bash
+curl "http://localhost:8080/api/orders/me?page=0&size=10" -H "Authorization: Bearer $TOKEN"
+```
+
 ### Demo accounts
 
 | Email | Password | Role |
@@ -311,7 +359,9 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **The download link is hidden.** Reading products is public, but `downloadUrl` is only returned to administrators, when they read or write a single product; otherwise anyone could download without buying. Swagger UI sends no token on public operations, so call `GET /api/products/{id}` with `curl` to see it as an administrator.
 - **The type of a product cannot change.** A physical and a digital product carry different data, and past orders refer to the product as it was sold. An update with another type is a `409`.
 - **One request body for both types.** A single validator requires the fields of the given type and rejects those of the other one, naming each offending field.
-- **Optimistic locking on products.** The `version` column stops two simultaneous updates from overwriting each other.
+- **Optimistic locking on products.** The `version` column stops two simultaneous updates from overwriting each other. A product update that overlaps a purchase gets a `409` instead of restoring the old stock.
+- **Row locks to buy.** With the `version` column alone, two simultaneous purchases of the same product would make one fail even with plenty of stock. Placing an order locks its product rows until it commits, so buyers wait for each other and read the current stock. All rows are locked in one query in id order, which prevents deadlocks.
+- **Prices come from the server.** The client only sends ids and quantities. The name and price are copied into the order item, and totals are calculated from those copies instead of being stored.
 - **Flyway owns the schema.** Hibernate only validates it, so every change is versioned and reviewable.
 - **No index for name search.** Matching text inside a name would need the `pg_trgm` extension, which is not worth it at this catalog size.
 

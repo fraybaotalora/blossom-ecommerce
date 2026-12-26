@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.blossom.ecommerce.product.exceptions.InsufficientStockException;
 import com.blossom.ecommerce.product.exceptions.ProductTypeChangeException;
 import java.math.BigDecimal;
 import java.util.stream.Stream;
@@ -161,5 +162,36 @@ class ProductTest {
         assertThat(product.isActive()).isFalse();
         assertThat(product.getId()).isEqualTo(3L);
         assertThat(product.getName()).isEqualTo("Lamp");
+    }
+
+    @Test
+    void decreaseStockBelowTheStockLeavesTheRemainingUnits() {
+        PhysicalProduct product = new PhysicalProduct(7L, "Lamp", "Lamp", Category.HOME, BigDecimal.ONE, true, 2L,
+                5, null);
+
+        product.decreaseStock(2);
+
+        assertThat(product.getStock()).isEqualTo(3);
+    }
+
+    @Test
+    void decreaseStockEqualToTheStockLeavesNoUnits() {
+        PhysicalProduct product = new PhysicalProduct(7L, "Lamp", "Lamp", Category.HOME, BigDecimal.ONE, true, 2L,
+                5, null);
+
+        product.decreaseStock(5);
+
+        assertThat(product.getStock()).isZero();
+    }
+
+    @Test
+    void decreaseStockAboveTheStockThrowsAndKeepsTheStock() {
+        PhysicalProduct product = new PhysicalProduct(7L, "Lamp", "Lamp", Category.HOME, BigDecimal.ONE, true, 2L,
+                3, null);
+
+        assertThatThrownBy(() -> product.decreaseStock(4))
+                .isInstanceOf(InsufficientStockException.class)
+                .hasMessage("Not enough stock of \"Lamp\" (product 7). Units available: 3");
+        assertThat(product.getStock()).isEqualTo(3);
     }
 }
