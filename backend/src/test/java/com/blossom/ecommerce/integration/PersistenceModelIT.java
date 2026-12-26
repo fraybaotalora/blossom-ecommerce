@@ -26,7 +26,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Every test is rolled back, so the shared database stays empty. */
+/** Every test is rolled back, so the shared database keeps only the seed data. */
 @Transactional
 class PersistenceModelIT extends AbstractIntegrationTest {
 
@@ -58,7 +58,8 @@ class PersistenceModelIT extends AbstractIntegrationTest {
         });
         assertThat(readDigital).isInstanceOfSatisfying(DigitalProductEntity.class, product ->
                 assertThat(product.getDownloadUrl()).isEqualTo("https://example.com/ebook"));
-        assertThat(jdbcTemplate.queryForList("SELECT type FROM products ORDER BY type", String.class))
+        assertThat(jdbcTemplate.queryForList("SELECT type FROM products WHERE id IN (?, ?) ORDER BY type",
+                String.class, physical.getId(), digital.getId()))
                 .containsExactly("DIGITAL", "PHYSICAL");
     }
 

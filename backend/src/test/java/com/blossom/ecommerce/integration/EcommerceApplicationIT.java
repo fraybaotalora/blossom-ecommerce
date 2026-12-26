@@ -1,6 +1,7 @@
 package com.blossom.ecommerce.integration;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +25,6 @@ class EcommerceApplicationIT extends AbstractIntegrationTest {
 
     @Test
     void unknownRouteReturnsNotFound() throws Exception {
-        mockMvc.perform(get("/api/unknown")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/unknown").with(jwt())).andExpect(status().isNotFound());
     }
 }

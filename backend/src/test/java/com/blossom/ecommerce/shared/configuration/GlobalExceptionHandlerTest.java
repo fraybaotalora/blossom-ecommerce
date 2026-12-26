@@ -1,5 +1,6 @@
 package com.blossom.ecommerce.shared.configuration;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -22,6 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -115,6 +117,12 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void leavesSecurityExceptionsToTheFilters() {
+        assertThatThrownBy(() -> mockMvc.perform(get("/denied")))
+                .hasRootCauseInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void keepsMethodNotAllowedStatus() throws Exception {
         mockMvc.perform(post("/domain")).andExpect(status().isMethodNotAllowed());
     }
@@ -158,6 +166,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/conflict")
         void conflict() {
             throw new ConflictException("Duplicate item");
+        }
+
+        @GetMapping("/denied")
+        void denied() {
+            throw new AccessDeniedException("Denied");
         }
 
         @GetMapping("/stale")

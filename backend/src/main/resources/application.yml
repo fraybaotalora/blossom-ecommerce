@@ -12,3 +12,19 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 50
+  web:
+    # Validation messages are always in English, whatever Accept-Language says.
+    locale: en
+    locale-resolver: fixed
+
+springdoc:
+  # Each endpoint documents its own responses.
+  override-with-generic-response: false
+
+app:
+  security:
+    jwt:
+      # No default on purpose. Without it, a random key is generated at startup.
+      secret: ${JWT_SECRET:}
+      expiration: ${JWT_EXPIRATION:PT1H}
+      issuer: blossom-ecommerce
