@@ -36,6 +36,8 @@ class SecurityIT extends AbstractIntegrationTest {
 
     private static final String PROTECTED_PATH = "/api/orders/me";
     private static final String ISSUER = "blossom-ecommerce";
+    // No product has this id, so letting a request through never changes the shared data.
+    private static final String UNKNOWN_PRODUCT_PATH = "/api/products/999999999";
 
     @Autowired
     private JwtEncoder jwtEncoder;
@@ -75,15 +77,16 @@ class SecurityIT extends AbstractIntegrationTest {
 
     @Test
     void letsAdministratorsPastTheProductRules() throws Exception {
-        // No handler yet: 404 means the security filters allowed the request.
-        mockMvc.perform(request(HttpMethod.DELETE, "/api/products/1").header(HttpHeaders.AUTHORIZATION,
+        // The 404 comes from the application, so the security filters allowed the request.
+        mockMvc.perform(request(HttpMethod.DELETE, UNKNOWN_PRODUCT_PATH).header(HttpHeaders.AUTHORIZATION,
                         bearer(jwtEncoder, "ADMIN", ISSUER, Instant.now().plusSeconds(60))))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Product not found"));
     }
 
     @Test
     void allowsReadingProductsWithoutAToken() throws Exception {
-        mockMvc.perform(get("/api/products/1")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/products/1")).andExpect(status().isOk());
     }
 
     @ParameterizedTest
