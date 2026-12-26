@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.blossom.ecommerce.product.controller.dto.ProductRequest;
 import com.blossom.ecommerce.product.controller.dto.ProductResponse;
+import com.blossom.ecommerce.product.controller.dto.ProductSearchRequest;
 import com.blossom.ecommerce.product.domain.Category;
 import com.blossom.ecommerce.product.domain.DigitalProduct;
 import com.blossom.ecommerce.product.domain.PhysicalProduct;
+import com.blossom.ecommerce.product.domain.ProductFilter;
 import com.blossom.ecommerce.product.domain.ProductType;
 import com.blossom.ecommerce.product.service.command.CreateProductCommand;
 import com.blossom.ecommerce.product.service.command.UpdateProductCommand;
+import com.blossom.ecommerce.shared.web.PageQuery;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
@@ -119,5 +122,29 @@ class ProductDtoMapperTest {
         assertThat(response.stock()).isNull();
         assertThat(response.weight()).isNull();
         assertThat(response.downloadUrl()).isNull();
+    }
+
+    @Test
+    void mapsSearchRequestToFilterKeepingEveryField() {
+        ProductSearchRequest request = new ProductSearchRequest("Lamp", Category.HOME, new BigDecimal("10.00"),
+                new BigDecimal("99.99"), 3, 7);
+
+        ProductFilter filter = mapper.toFilter(request);
+
+        assertThat(filter.name()).isEqualTo("Lamp");
+        assertThat(filter.category()).isEqualTo(Category.HOME);
+        assertThat(filter.minPrice()).isEqualTo(new BigDecimal("10.00"));
+        assertThat(filter.maxPrice()).isEqualTo(new BigDecimal("99.99"));
+    }
+
+    @Test
+    void mapsSearchRequestToPageQueryKeepingPageAndSize() {
+        ProductSearchRequest request = new ProductSearchRequest("Lamp", Category.HOME, new BigDecimal("10.00"),
+                new BigDecimal("99.99"), 3, 7);
+
+        PageQuery page = mapper.toPageQuery(request);
+
+        assertThat(page.page()).isEqualTo(3);
+        assertThat(page.size()).isEqualTo(7);
     }
 }

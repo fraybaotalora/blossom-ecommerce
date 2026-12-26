@@ -28,7 +28,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -417,23 +416,8 @@ class ProductControllerIT extends AbstractIntegrationTest {
         return idOf(postProduct(DIGITAL_BODY, adminToken).andExpect(status().isCreated()).andReturn());
     }
 
-    private String tokenFor(String email, String password) throws Exception {
-        String body = """
-                {"email": "%s", "password": "%s"}
-                """.formatted(email, password);
-        MvcResult result = mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
-                .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
-    }
-
     private static long idOf(MvcResult result) throws Exception {
         return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.id")).longValue();
-    }
-
-    private static MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder builder, String token) {
-        return token == null ? builder : builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
     }
 
     private PhysicalProduct physical(long id) {

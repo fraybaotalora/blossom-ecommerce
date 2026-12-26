@@ -2,11 +2,14 @@ package com.blossom.ecommerce.product.controller.mapper;
 
 import com.blossom.ecommerce.product.controller.dto.ProductRequest;
 import com.blossom.ecommerce.product.controller.dto.ProductResponse;
+import com.blossom.ecommerce.product.controller.dto.ProductSearchRequest;
 import com.blossom.ecommerce.product.domain.DigitalProduct;
 import com.blossom.ecommerce.product.domain.PhysicalProduct;
 import com.blossom.ecommerce.product.domain.Product;
+import com.blossom.ecommerce.product.domain.ProductFilter;
 import com.blossom.ecommerce.product.service.command.CreateProductCommand;
 import com.blossom.ecommerce.product.service.command.UpdateProductCommand;
+import com.blossom.ecommerce.shared.web.PageQuery;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -16,6 +19,10 @@ public interface ProductDtoMapper {
     CreateProductCommand toCreateCommand(ProductRequest request);
 
     UpdateProductCommand toUpdateCommand(Long id, ProductRequest request);
+
+    ProductFilter toFilter(ProductSearchRequest request);
+
+    PageQuery toPageQuery(ProductSearchRequest request);
 
     /** The download URL gives access to what is sold, so it is left out. */
     default ProductResponse toPublicResponse(Product product) {
