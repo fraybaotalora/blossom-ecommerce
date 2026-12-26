@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.product.infrastructure.persistence;
+package com.blossom.ecommerce.product.repository.entity;
 
 import com.blossom.ecommerce.product.domain.Category;
 import jakarta.persistence.Column;

@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.product.infrastructure.persistence;
+package com.blossom.ecommerce.product.repository.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;

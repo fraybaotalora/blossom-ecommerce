@@ -1,4 +1,4 @@
-package com.blossom.ecommerce.shared.domain;
+package com.blossom.ecommerce.shared.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
