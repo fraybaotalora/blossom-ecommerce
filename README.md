@@ -15,12 +15,12 @@ This README grows with the project and only describes what already works.
 - [x] Data model and shared error handling
 - [x] Users and JWT security
 - [x] Product management
-- [ ] Product search
+- [x] Product search
 - [ ] Orders and order history
 - [ ] React frontend
 - [ ] Docker packaging for the whole application
 
-Registration, login and product management work. Listing and searching products and the order endpoints are not available yet.
+Registration, login, product management and product search work. The order endpoints are not available yet.
 
 ## Tech stack
 
@@ -91,6 +91,7 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html` and the OpenAPI documen
 |---|---|---|---|
 | `POST` | `/api/auth/register` | Public | `201` with the new user, always a `CUSTOMER` |
 | `POST` | `/api/auth/login` | Public | `200` with the token and the user |
+| `GET` | `/api/products` | Public | `200` with a page of products |
 | `GET` | `/api/products/{id}` | Public | `200` with the product |
 | `POST` | `/api/products` | `ADMIN` | `201` with the product and a `Location` header |
 | `PUT` | `/api/products/{id}` | `ADMIN` | `200` with the updated product |
@@ -173,6 +174,43 @@ curl -i http://localhost:8080/api/products \
 | `stock` | Physical only: required whole number, zero or more |
 | `weight` | Physical only: optional, zero or more, up to 7 integer and 3 decimal digits |
 | `downloadUrl` | Digital only: required `http(s)` URL, up to 2048 characters |
+
+#### Search
+
+`GET /api/products` lists the active products ordered by name. Every parameter is optional, an empty one counts as absent, and the filters combine with AND:
+
+| Parameter | Rule |
+|---|---|
+| `name` | Text that the name contains, ignoring case, up to 200 characters. `%` and `_` are ordinary characters |
+| `category` | Exact value, one of the categories above |
+| `minPrice`, `maxPrice` | Inclusive, zero or more, up to 10 integer and 2 decimal digits; `minPrice` cannot exceed `maxPrice` |
+| `page` | Zero-based, `0` by default, up to `21474836` |
+| `size` | `20` by default, from `1` to `100` |
+
+```bash
+curl 'http://localhost:8080/api/products?name=er&category=HOME&maxPrice=50&page=0&size=10'
+```
+
+```json
+{
+  "content": [
+    {
+      "id": 12,
+      "type": "DIGITAL",
+      "name": "Home Budget Planner Templates",
+      "description": "Spreadsheet templates to plan monthly expenses and savings goals.",
+      "category": "HOME",
+      "price": 7.50
+    }
+  ],
+  "page": 0,
+  "size": 10,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+No match, or a page past the last one, is a `200` with an empty `content`. `downloadUrl` is never included, not even for administrators.
 
 ### Demo accounts
 
@@ -269,8 +307,8 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **The database has the last word on duplicate emails.** Emails are stored in lowercase and trimmed. If two registrations pass the check at the same time, the unique constraint rejects one and it still gets a `409`.
 - **Product inheritance in a single table.** Searches read every product without joins. The cost is nullable columns, so `CHECK` constraints require `stock` for physical products and `download_url` for digital ones.
 - **Order items are an entity, not a plain many-to-many.** Each one stores its quantity and a copy of the product name and price, so editing a product never changes past orders.
-- **Deleting a product is a soft delete.** Products that were already sold must stay in the database to keep the order history valid, so `DELETE` only sets `active` to `false`. From then on the product is a `404` for everyone and in every operation, including a second `DELETE`.
-- **The download link is hidden.** Reading a product is public, but `downloadUrl` is only returned to administrators; otherwise anyone could download without buying. Swagger UI sends no token on public operations, so call `GET /api/products/{id}` with `curl` to see it as an administrator.
+- **Deleting a product is a soft delete.** Products that were already sold must stay in the database to keep the order history valid, so `DELETE` only sets `active` to `false`. From then on searches leave the product out and it is a `404` for everyone and in every operation, including a second `DELETE`.
+- **The download link is hidden.** Reading products is public, but `downloadUrl` is only returned to administrators, when they read or write a single product; otherwise anyone could download without buying. Swagger UI sends no token on public operations, so call `GET /api/products/{id}` with `curl` to see it as an administrator.
 - **The type of a product cannot change.** A physical and a digital product carry different data, and past orders refer to the product as it was sold. An update with another type is a `409`.
 - **One request body for both types.** A single validator requires the fields of the given type and rejects those of the other one, naming each offending field.
 - **Optimistic locking on products.** The `version` column stops two simultaneous updates from overwriting each other.

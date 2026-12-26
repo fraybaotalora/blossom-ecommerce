@@ -2,13 +2,16 @@ package com.blossom.ecommerce.product.controller;
 
 import com.blossom.ecommerce.product.controller.dto.ProductRequest;
 import com.blossom.ecommerce.product.controller.dto.ProductResponse;
+import com.blossom.ecommerce.product.controller.dto.ProductSearchRequest;
 import com.blossom.ecommerce.product.controller.mapper.ProductDtoMapper;
 import com.blossom.ecommerce.product.domain.Product;
 import com.blossom.ecommerce.product.service.CreateProductService;
 import com.blossom.ecommerce.product.service.DeleteProductService;
 import com.blossom.ecommerce.product.service.GetProductService;
+import com.blossom.ecommerce.product.service.SearchProductsService;
 import com.blossom.ecommerce.product.service.UpdateProductService;
 import com.blossom.ecommerce.shared.security.SecurityConfiguration;
+import com.blossom.ecommerce.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,6 +26,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -48,11 +52,27 @@ public class ProductController {
     static final String PATH = "/api/products";
     private static final String ID_PATH = "/{id}";
 
+    private final SearchProductsService searchProductsService;
     private final GetProductService getProductService;
     private final CreateProductService createProductService;
     private final UpdateProductService updateProductService;
     private final DeleteProductService deleteProductService;
     private final ProductDtoMapper mapper;
+
+    @Operation(summary = "Search products",
+            description = "Lists the active products that meet every given filter, ordered by name. "
+                    + "The download URL is never returned.")
+    // Public: overrides the global requirement of a token.
+    @SecurityRequirements
+    @ApiResponse(responseCode = "200", description = "A page of products, empty if none match",
+            useReturnTypeSchema = true)
+    @InvalidInputResponse
+    @GetMapping
+    public PageResponse<ProductResponse> search(@ParameterObject @Valid ProductSearchRequest request) {
+        return PageResponse.from(
+                searchProductsService.search(mapper.toFilter(request), mapper.toPageQuery(request)),
+                mapper::toPublicResponse);
+    }
 
     @Operation(summary = "Get a product", description = "The download URL is only returned to administrators.")
     // Public: overrides the global requirement of a token.
