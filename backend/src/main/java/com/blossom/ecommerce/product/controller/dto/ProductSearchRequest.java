@@ -33,22 +33,16 @@ public record ProductSearchRequest(
         BigDecimal maxPrice,
         @Parameter(description = "Zero-based page number")
         @Schema(defaultValue = "0")
-        @Min(0) @Max(ProductSearchRequest.MAX_PAGE)
+        @Min(0) @Max(PageQuery.MAX_PAGE)
         Integer page,
         @Parameter(description = "Products per page")
         @Schema(defaultValue = "20")
         @Min(1) @Max(PageQuery.MAX_SIZE)
         Integer size) {
 
-    /** The position of the first result of any page up to this one fits in an int, as queries require. */
-    static final int MAX_PAGE = Integer.MAX_VALUE / PageQuery.MAX_SIZE;
-
-    private static final int DEFAULT_PAGE = 0;
-    private static final int DEFAULT_SIZE = 20;
-
     public ProductSearchRequest {
         name = name == null || name.isBlank() ? null : name.strip();
-        page = page == null ? DEFAULT_PAGE : page;
-        size = size == null ? DEFAULT_SIZE : size;
+        page = page == null ? PageQuery.DEFAULT_PAGE : page;
+        size = size == null ? PageQuery.DEFAULT_SIZE : size;
     }
 }

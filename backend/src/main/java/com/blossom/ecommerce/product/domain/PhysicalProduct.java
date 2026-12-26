@@ -1,5 +1,6 @@
 package com.blossom.ecommerce.product.domain;
 
+import com.blossom.ecommerce.product.exceptions.InsufficientStockException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import lombok.Getter;
@@ -34,6 +35,18 @@ public final class PhysicalProduct extends Product {
         changeDetails(name, description, category, price);
         this.stock = stock;
         this.weight = normalizeWeight(weight);
+    }
+
+    /**
+     * Takes sold units out of the stock.
+     *
+     * @throws InsufficientStockException if there are fewer units than asked for
+     */
+    public void decreaseStock(int quantity) {
+        if (quantity > stock) {
+            throw new InsufficientStockException(getId(), getName(), stock);
+        }
+        stock -= quantity;
     }
 
     @Override

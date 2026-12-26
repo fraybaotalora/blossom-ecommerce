@@ -147,9 +147,8 @@ class AuthControllerIT extends AbstractIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String token = JsonPath.read(body, "$.accessToken");
 
-        // No handler yet for this route: 404 means the request got past the security filters.
         mockMvc.perform(get("/api/orders/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 
     private ResultActions register(String name, String email, String password) throws Exception {

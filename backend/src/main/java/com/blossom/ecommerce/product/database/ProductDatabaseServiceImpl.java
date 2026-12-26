@@ -8,6 +8,7 @@ import com.blossom.ecommerce.product.repository.ProductSpecifications;
 import com.blossom.ecommerce.product.repository.entity.ProductEntity;
 import com.blossom.ecommerce.shared.web.PageQuery;
 import com.blossom.ecommerce.shared.web.PageResult;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,11 @@ class ProductDatabaseServiceImpl implements ProductDatabaseService {
     @Override
     public Optional<Product> findActiveById(Long id) {
         return products.findByIdAndActiveTrue(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Product> lockActiveByIds(Collection<Long> ids) {
+        return products.findActiveByIdForUpdate(ids).stream().map(mapper::toDomain).toList();
     }
 
     @Override
