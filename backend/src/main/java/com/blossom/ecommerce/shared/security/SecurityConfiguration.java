@@ -15,7 +15,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfiguration {
 
     private static final String PRODUCT_PATHS = "/api/products/**";
-    private static final String ADMIN = "ADMIN";
+    public static final String ADMIN_ROLE = "ADMIN";
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemDetailSecurityHandlerImpl errorHandler) {
@@ -31,7 +31,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, PRODUCT_PATHS).permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
-                        .requestMatchers(PRODUCT_PATHS).hasRole(ADMIN)
+                        .requestMatchers(PRODUCT_PATHS).hasRole(ADMIN_ROLE)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter()))

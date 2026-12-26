@@ -14,12 +14,13 @@ This README grows with the project and only describes what already works.
 - [x] CI pipeline with coverage and Sonar analysis
 - [x] Data model and shared error handling
 - [x] Users and JWT security
-- [ ] Product management and search
+- [x] Product management
+- [ ] Product search
 - [ ] Orders and order history
 - [ ] React frontend
 - [ ] Docker packaging for the whole application
 
-Registration and login work. Product and order endpoints are not available yet; their access rules are already in place.
+Registration, login and product management work. Listing and searching products and the order endpoints are not available yet.
 
 ## Tech stack
 
@@ -90,8 +91,12 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html` and the OpenAPI documen
 |---|---|---|---|
 | `POST` | `/api/auth/register` | Public | `201` with the new user, always a `CUSTOMER` |
 | `POST` | `/api/auth/login` | Public | `200` with the token and the user |
+| `GET` | `/api/products/{id}` | Public | `200` with the product |
+| `POST` | `/api/products` | `ADMIN` | `201` with the product and a `Location` header |
+| `PUT` | `/api/products/{id}` | `ADMIN` | `200` with the updated product |
+| `DELETE` | `/api/products/{id}` | `ADMIN` | `204` |
 
-Apart from those two and the API documentation, every route needs an `Authorization: Bearer <token>` header. Reading `/api/products/**` is public, and writing to it requires the `ADMIN` role.
+Apart from registration, login, reading products and the API documentation, every route needs an `Authorization: Bearer <token>` header. Writing to `/api/products/**` requires the `ADMIN` role.
 
 Register an account. The password needs at least 8 characters and at most 72 bytes in UTF-8:
 
@@ -117,6 +122,57 @@ curl http://localhost:8080/api/auth/login \
   "user": { "id": 3, "name": "Jane Doe", "email": "jane@example.com", "role": "CUSTOMER" }
 }
 ```
+
+### Products
+
+Log in as the demo administrator (see below) and keep the token:
+
+```bash
+TOKEN=<accessToken from the login response>
+```
+
+Create a physical product. `stock` is required, `weight` is optional and `downloadUrl` is not allowed:
+
+```bash
+curl -i http://localhost:8080/api/products \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"PHYSICAL","name":"Ceramic Mug","description":"350 ml stoneware mug.","category":"HOME","price":12.50,"stock":30,"weight":0.400}'
+```
+
+Create a digital product. `downloadUrl` is required, as an `http` or `https` address, and `stock` and `weight` are not allowed:
+
+```bash
+curl -i http://localhost:8080/api/products \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"DIGITAL","name":"Cooking Guide","description":"Recipes as a PDF.","category":"BOOKS","price":9.00,"downloadUrl":"https://downloads.blossom.demo/cooking-guide.pdf"}'
+```
+
+```json
+{
+  "id": 14,
+  "type": "DIGITAL",
+  "name": "Cooking Guide",
+  "description": "Recipes as a PDF.",
+  "category": "BOOKS",
+  "price": 9.00,
+  "downloadUrl": "https://downloads.blossom.demo/cooking-guide.pdf"
+}
+```
+
+`PUT` takes the same body as `POST` and replaces the whole product, so an omitted `weight` is cleared.
+
+| Field | Rule |
+|---|---|
+| `type` | `PHYSICAL` or `DIGITAL` |
+| `name` | Required, up to 200 characters |
+| `description` | Required, up to 2000 characters |
+| `category` | `ELECTRONICS`, `BOOKS`, `CLOTHING`, `HOME` or `SOFTWARE` |
+| `price` | Required, zero or more, up to 10 integer and 2 decimal digits |
+| `stock` | Physical only: required whole number, zero or more |
+| `weight` | Physical only: optional, zero or more, up to 7 integer and 3 decimal digits |
+| `downloadUrl` | Digital only: required `http(s)` URL, up to 2048 characters |
 
 ### Demo accounts
 
@@ -213,7 +269,10 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **The database has the last word on duplicate emails.** Emails are stored in lowercase and trimmed. If two registrations pass the check at the same time, the unique constraint rejects one and it still gets a `409`.
 - **Product inheritance in a single table.** Searches read every product without joins. The cost is nullable columns, so `CHECK` constraints require `stock` for physical products and `download_url` for digital ones.
 - **Order items are an entity, not a plain many-to-many.** Each one stores its quantity and a copy of the product name and price, so editing a product never changes past orders.
-- **Products have an `active` flag.** Products that were already sold must stay in the database to keep the order history valid, so they will be deactivated rather than deleted.
+- **Deleting a product is a soft delete.** Products that were already sold must stay in the database to keep the order history valid, so `DELETE` only sets `active` to `false`. From then on the product is a `404` for everyone and in every operation, including a second `DELETE`.
+- **The download link is hidden.** Reading a product is public, but `downloadUrl` is only returned to administrators; otherwise anyone could download without buying. Swagger UI sends no token on public operations, so call `GET /api/products/{id}` with `curl` to see it as an administrator.
+- **The type of a product cannot change.** A physical and a digital product carry different data, and past orders refer to the product as it was sold. An update with another type is a `409`.
+- **One request body for both types.** A single validator requires the fields of the given type and rejects those of the other one, naming each offending field.
 - **Optimistic locking on products.** The `version` column stops two simultaneous updates from overwriting each other.
 - **Flyway owns the schema.** Hibernate only validates it, so every change is versioned and reviewable.
 - **No index for name search.** Matching text inside a name would need the `pg_trgm` extension, which is not worth it at this catalog size.
@@ -221,6 +280,7 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 ## Challenges
 
 - **Errors raised before the controllers.** Security filters run outside the reach of the exception handler, so they have their own `ProblemDetail` responses. In the other direction, the handler for unexpected errors would have turned a security exception thrown by a controller into a `500`; it now lets those reach the filters.
+- **JSON values changed on the way in.** By default, a stock of `2.5` was stored as `2` and a category of `0` was read as the first category. Both are now rejected with a `400`.
 - **BCrypt stops at 72 bytes.** Characters outside ASCII take more than one byte, so the limit is validated in bytes and reported as a `400`.
 - **Testcontainers on Colima.** Its helper container could not mount the Docker socket from the macOS path. The `integration` Maven profile sets the path used inside the virtual machine.
 - **Fast builds and real coverage.** Integration tests need Docker, but a normal build should not. They run in a separate Maven profile, which also enforces the coverage threshold because it is the only run that measures all the tests.

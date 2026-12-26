@@ -12,6 +12,13 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 50
+  jackson:
+    # Reject values that would be silently changed: 2.5 read as 2, or a number read as an enum constant.
+    deserialization:
+      accept-float-as-int: false
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   web:
     # Validation messages are always in English, whatever Accept-Language says.
     locale: en
