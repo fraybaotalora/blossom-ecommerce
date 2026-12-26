@@ -17,10 +17,11 @@ This README grows with the project and only describes what already works.
 - [x] Product management
 - [x] Product search
 - [x] Orders and order history
+- [x] Idempotent order creation
 - [ ] React frontend
 - [ ] Docker packaging for the whole application
 
-The backend covers registration, login, product management, product search, orders and the order history. There is no frontend yet.
+The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. There is no frontend yet.
 
 ## Tech stack
 
@@ -216,11 +217,13 @@ No match, or a page past the last one, is a `200` with an empty `content`. `down
 
 ### Orders
 
-Any logged-in user can buy, administrators included. The order belongs to the user of the token. Send only product ids and quantities; prices and names are read on the server, and any other field is ignored:
+Any logged-in user can buy, administrators included. The order belongs to the user of the token. Send only product ids and quantities; prices and names are read on the server, and any other field is ignored. The `Idempotency-Key` header is required, with a new UUID for each purchase:
 
 ```bash
+KEY=$(uuidgen)
 curl -i http://localhost:8080/api/orders \
   -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $KEY" \
   -H 'Content-Type: application/json' \
   -d '{"items":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
 ```
@@ -259,6 +262,21 @@ Digital products have no stock, so they are never limited by it.
 ```bash
 curl "http://localhost:8080/api/orders/me?page=0&size=10" -H "Authorization: Bearer $TOKEN"
 ```
+
+#### Retrying safely
+
+If the response to a purchase is lost, the client cannot know whether the order was placed. Sending the same request again with the same `Idempotency-Key` is safe, because it places no second order:
+
+| Request with a key you already used | Response |
+|---|---|
+| Same products and quantities, items in any order | `201` with the original order, and the stock is not touched, even if a product was since edited, deleted or sold out |
+| Other products or quantities | `422`, and nothing changes |
+
+- A missing or empty key, or one that is not a UUID, is a `400`.
+- The same purchase with a new key is a new order.
+- Keys belong to the user, so two users can use the same one without seeing each other's orders.
+- A purchase that fails does not use up its key.
+- Keys do not expire, and responses never include them.
 
 ### Demo accounts
 
@@ -321,6 +339,7 @@ erDiagram
         bigint id PK
         bigint user_id FK
         timestamptz created_at
+        uuid idempotency_key "unique per user"
     }
     ORDER_ITEMS {
         bigint id PK
@@ -343,6 +362,7 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 | `403` | The role does not allow the action |
 | `404` | Resource or route not found |
 | `409` | Conflict with the current state, including concurrent updates |
+| `422` | The `Idempotency-Key` was already used for a different purchase |
 | `500` | Unexpected error; details are logged, never returned |
 
 ## Design decisions
@@ -361,6 +381,9 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **One request body for both types.** A single validator requires the fields of the given type and rejects those of the other one, naming each offending field.
 - **Optimistic locking on products.** The `version` column stops two simultaneous updates from overwriting each other. A product update that overlaps a purchase gets a `409` instead of restoring the old stock.
 - **Row locks to buy.** With the `version` column alone, two simultaneous purchases of the same product would make one fail even with plenty of stock. Placing an order locks its product rows until it commits, so buyers wait for each other and read the current stock. All rows are locked in one query in id order, which prevents deadlocks.
+- **The idempotency key is a column of the order.** The order and its key are stored together or not at all, so a failed purchase leaves nothing to clean up, and a unique constraint on the user and the key allows only one order for each. A separate table would pay off for storing whole responses, expiring keys or covering other operations; none of that is needed, since an order never changes and its response can be rebuilt from it.
+- **The key is required.** If it were optional, a client that forgot it could buy twice without knowing. The column still allows empty values, because orders placed before the key existed have none.
+- **The key is looked up twice.** The first time before anything else, so a repeated purchase does not depend on how the products are now. The second time after locking the products: identical requests sent at once wait for each other on those locks, and the ones that waited find the committed order instead of buying again. This relies on PostgreSQL's default `READ COMMITTED` isolation. Requests that share a key but no product do not wait, so the unique constraint rejects all but one, with a `422`.
 - **Prices come from the server.** The client only sends ids and quantities. The name and price are copied into the order item, and totals are calculated from those copies instead of being stored.
 - **Flyway owns the schema.** Hibernate only validates it, so every change is versioned and reviewable.
 - **No index for name search.** Matching text inside a name would need the `pg_trgm` extension, which is not worth it at this catalog size.

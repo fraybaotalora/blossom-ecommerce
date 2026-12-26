@@ -15,12 +15,14 @@ import com.blossom.ecommerce.shared.web.PageQuery;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 class OrderDtoMapperTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-03-04T05:06:07.123456Z");
+    private static final UUID KEY = UUID.fromString("3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b");
 
     private final OrderDtoMapper mapper = Mappers.getMapper(OrderDtoMapper.class);
 
@@ -34,12 +36,22 @@ class OrderDtoMapperTest {
                 new OrderItemRequest(7L, 2),
                 new OrderItemRequest(9L, 1)));
 
-        CreateOrderCommand command = mapper.toCommand(request, 42L);
+        CreateOrderCommand command = mapper.toCommand(request, 42L, KEY);
 
         assertThat(command.userId()).isEqualTo(42L);
         assertThat(command.items()).containsExactly(
                 new OrderItemCommand(7L, 2),
                 new OrderItemCommand(9L, 1));
+    }
+
+    @Test
+    void mapsIdempotencyKeyOfTheHeaderToTheCommand() {
+        CreateOrderRequest request = new CreateOrderRequest(List.of(new OrderItemRequest(7L, 2)));
+
+        CreateOrderCommand command = mapper.toCommand(request, 42L, KEY);
+
+        assertThat(command.idempotencyKey()).isEqualTo(KEY);
+        assertThat(command.userId()).isEqualTo(42L);
     }
 
     @Test
@@ -54,7 +66,7 @@ class OrderDtoMapperTest {
     void mapsOrderToResponseWithItsItemsAndTotal() {
         Order order = new Order(5L, 9L, CREATED_AT, List.of(
                 item(11L, 1L, "Desk lamp", "34.50", 2),
-                item(12L, 2L, "Guide", "18.00", 1)));
+                item(12L, 2L, "Guide", "18.00", 1)), null);
 
         OrderResponse response = mapper.toResponse(order);
 

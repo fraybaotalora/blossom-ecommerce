@@ -11,12 +11,21 @@ import com.blossom.ecommerce.product.repository.entity.PhysicalProductEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mapstruct.factory.Mappers;
 
 class OrderMapperTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-03-04T05:06:07.123456Z");
+    private static final UUID KEY = UUID.fromString("3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b");
+
+    static Stream<UUID> idempotencyKeysWithAndWithoutValue() {
+        return Stream.of(KEY, null);
+    }
 
     private final OrderMapper mapper = Mappers.getMapper(OrderMapper.class);
 
@@ -40,7 +49,7 @@ class OrderMapperTest {
     void mapsDomainOrderToEntityKeepingEveryFieldAndLinkingItsItemsToIt() {
         Order order = new Order(5L, 9L, CREATED_AT, List.of(
                 item(11L, 1L, "Desk lamp", "34.50", 2),
-                item(12L, 2L, "Guide", "18.00", 1)));
+                item(12L, 2L, "Guide", "18.00", 1)), null);
 
         OrderEntity entity = mapper.toEntity(order);
 
@@ -116,5 +125,31 @@ class OrderMapperTest {
         assertThat(item.getProductName()).isEqualTo("T-shirt");
         assertThat(item.getUnitPrice()).isEqualTo(new BigDecimal("19.95"));
         assertThat(item.getQuantity()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @MethodSource("idempotencyKeysWithAndWithoutValue")
+    void mapsDomainOrderToEntityKeepingItsIdempotencyKey(UUID key) {
+        Order order = new Order(5L, 9L, CREATED_AT, List.of(item(11L, 1L, "Desk lamp", "34.50", 2)), key);
+
+        OrderEntity entity = mapper.toEntity(order);
+
+        assertThat(entity.getIdempotencyKey()).isEqualTo(key);
+    }
+
+    @ParameterizedTest
+    @MethodSource("idempotencyKeysWithAndWithoutValue")
+    void mapsOrderEntityToDomainOrderKeepingItsIdempotencyKey(UUID key) {
+        UserEntity user = new UserEntity();
+        user.setId(9L);
+        OrderEntity entity = new OrderEntity();
+        entity.setId(5L);
+        entity.setUser(user);
+        entity.setCreatedAt(CREATED_AT);
+        entity.setIdempotencyKey(key);
+
+        Order order = mapper.toDomain(entity);
+
+        assertThat(order.getIdempotencyKey()).isEqualTo(key);
     }
 }

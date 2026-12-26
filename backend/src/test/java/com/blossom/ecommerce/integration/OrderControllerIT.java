@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.blossom.ecommerce.product.database.ProductDatabaseService;
@@ -19,11 +20,14 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,6 +47,10 @@ class OrderControllerIT extends AbstractIntegrationTest {
     private static final String CUSTOMER_EMAIL = "customer@blossom.demo";
     private static final String ADMIN_EMAIL = "admin@blossom.demo";
     private static final String DOWNLOAD_URL = "https://downloads.example.com/guide.epub";
+    private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    private static final String KEY_REUSED_DETAIL = "The Idempotency-Key was already used for an order with "
+            + "different products or quantities";
+    private static final String KEY_MISSING_DETAIL = "Required header 'Idempotency-Key' is not present.";
     // No product has this id, so the request never changes the shared data.
     private static final long UNKNOWN_PRODUCT = 999_999_999L;
     private static final String REPLACEMENT_BODY = """
@@ -145,7 +153,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
                 """.formatted(adminId, lamp);
 
         MvcResult result = mockMvc.perform(withToken(post(ORDERS).contentType(MediaType.APPLICATION_JSON)
-                        .content(body), customerToken))
+                        .header(IDEMPOTENCY_KEY, UUID.randomUUID()).content(body), customerToken))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items[0].productName").value("Desk lamp"))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(34.5))
@@ -211,8 +219,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
 
     @Test
     void anEmptyListIsRejectedAsProblemDetail() throws Exception {
-        mockMvc.perform(withToken(post(ORDERS).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\": []}"), customerToken))
+        placeOrder(customerToken)
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errors.length()").value(1))
@@ -381,9 +388,257 @@ class OrderControllerIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/orders/me'].get.security").doesNotExist());
     }
 
+    @Test
+    void replayWithTheSameKeyReturnsTheSameOrderAndTakesTheStockOnce() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+        long guide = digitalProduct("Guide", "18.00");
+        String key = UUID.randomUUID().toString();
+
+        MvcResult first = placeOrderWithKey(customerToken, key, item(lamp, 2), item(guide, 1))
+                .andExpect(status().isCreated())
+                .andReturn();
+        MvcResult replay = placeOrderWithKey(customerToken, key, item(lamp, 2), item(guide, 1))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        flushAndClear();
+        assertThat(objectMapper.readTree(replay.getResponse().getContentAsString()))
+                .isEqualTo(objectMapper.readTree(first.getResponse().getContentAsString()));
+        assertThat(orderIdOf(replay)).isEqualTo(orderIdOf(first));
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+        assertThat(stockOf(lamp)).isEqualTo(2);
+    }
+
+    @Test
+    void replayWithTheItemsInAnotherOrderAndTheKeyInUpperCaseReturnsTheOriginalOrder() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+        long guide = digitalProduct("Guide", "18.00");
+        String key = UUID.randomUUID().toString();
+        long original = orderIdOf(placeOrderWithKey(customerToken, key, item(lamp, 2), item(guide, 1))
+                .andExpect(status().isCreated())
+                .andReturn());
+
+        MvcResult replay = placeOrderWithKey(customerToken, key.toUpperCase(Locale.ROOT),
+                item(guide, 1), item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        flushAndClear();
+        assertThat(orderIdOf(replay)).isEqualTo(original);
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+        assertThat(stockOf(lamp)).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"edited", "deleted", "soldOut"})
+    void replayAfterTheProductIsEditedDeletedOrSoldOutReturnsTheOriginalOrder(String change) throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 2);
+        String key = UUID.randomUUID().toString();
+        long original = orderIdOf(placeOrderWithKey(customerToken, key, item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andReturn());
+        changeProduct(change, lamp);
+
+        placeOrderWithKey(customerToken, key, item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(original))
+                .andExpect(jsonPath("$.items[0].productName").value("Desk lamp"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(34.5))
+                .andExpect(jsonPath("$.total").value(69.0));
+
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+    }
+
+    @Test
+    void anotherQuantityWithTheSameKeyIsRejectedWith422AndPlacesNothing() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+        String key = UUID.randomUUID().toString();
+        placeOrderWithKey(customerToken, key, item(lamp, 2)).andExpect(status().isCreated());
+
+        assertKeyReused(placeOrderWithKey(customerToken, key, item(lamp, 1)), lamp);
+    }
+
+    @Test
+    void anotherProductWithTheSameKeyIsRejectedWith422AndPlacesNothing() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+        long guide = digitalProduct("Guide", "18.00");
+        String key = UUID.randomUUID().toString();
+        placeOrderWithKey(customerToken, key, item(lamp, 2)).andExpect(status().isCreated());
+
+        assertKeyReused(placeOrderWithKey(customerToken, key, item(guide, 2)), lamp);
+    }
+
+    @Test
+    void theSameKeyOfTwoUsersGivesEachOneItsOwnOrder() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 10);
+        String key = UUID.randomUUID().toString();
+        long customerOrder = orderIdOf(placeOrderWithKey(customerToken, key, item(lamp, 1))
+                .andExpect(status().isCreated())
+                .andReturn());
+        long adminOrder = orderIdOf(placeOrderWithKey(adminToken, key, item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andReturn());
+
+        assertThat(adminOrder).isNotEqualTo(customerOrder);
+        placeOrderWithKey(customerToken, key, item(lamp, 1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(customerOrder));
+        placeOrderWithKey(adminToken, key, item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(adminOrder));
+
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+        assertThat(countOrdersOf(adminId)).isEqualTo(1);
+        assertThat(stockOf(lamp)).isEqualTo(7);
+    }
+
+    @Test
+    void theSameKeyWorksOnceThereIsStockAfterAStockConflict() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 1);
+        String key = UUID.randomUUID().toString();
+        placeOrderWithKey(customerToken, key, item(lamp, 2))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "Not enough stock of \"Desk lamp\" (product " + lamp + "). Units available: 1"));
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isZero();
+
+        jdbcTemplate.update("UPDATE products SET stock = 5 WHERE id = ?", lamp);
+        flushAndClear();
+        placeOrderWithKey(customerToken, key, item(lamp, 2))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].quantity").value(2));
+
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+        assertThat(stockOf(lamp)).isEqualTo(3);
+    }
+
+    @Test
+    void aRequestWithoutAKeyIsRejectedWith400AndPlacesNothing() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+
+        assertKeyRejected(mockMvc.perform(withToken(post(ORDERS).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"items\": [" + item(lamp, 1) + "]}"), customerToken)), KEY_MISSING_DETAIL, lamp);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void anEmptyKeyCountsAsMissing(String key) throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+
+        assertKeyRejected(placeOrderWithKey(customerToken, key, item(lamp, 1)), KEY_MISSING_DETAIL, lamp);
+    }
+
+    @Test
+    void aKeyThatIsNotAUuidIsRejectedWith400AndPlacesNothing() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+
+        assertKeyRejected(placeOrderWithKey(customerToken, "not-a-uuid", item(lamp, 1)),
+                "Failed to convert 'Idempotency-Key' with value: 'not-a-uuid'", lamp);
+    }
+
+    @Test
+    void equalPurchasesWithDifferentKeysPlaceTwoOrders() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+
+        long first = orderIdOf(placeOrder(customerToken, item(lamp, 1))
+                .andExpect(status().isCreated())
+                .andReturn());
+        long second = orderIdOf(placeOrder(customerToken, item(lamp, 1))
+                .andExpect(status().isCreated())
+                .andReturn());
+
+        flushAndClear();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(countOrdersOf(customerId)).isEqualTo(2);
+        assertThat(stockOf(lamp)).isEqualTo(2);
+    }
+
+    @Test
+    void theKeyIsNotReturnedByThePurchaseNorByTheHistory() throws Exception {
+        long lamp = physicalProduct("Desk lamp", "34.50", 4);
+        String key = UUID.randomUUID().toString();
+        MvcResult placed = placeOrderWithKey(customerToken, key, item(lamp, 1))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        flushAndClear();
+        MvcResult history = mockMvc.perform(withToken(get(HISTORY), customerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        assertThat(placed.getResponse().getContentAsString()).doesNotContain(key)
+                .doesNotContain("idempotencyKey");
+        assertThat(history.getResponse().getContentAsString()).doesNotContain(key)
+                .doesNotContain("idempotencyKey");
+        assertThat(history.getResponse().getContentAsString()).contains("\"id\":" + orderIdOf(placed));
+    }
+
+    @Test
+    void documentsTheIdempotencyKeyHeaderAsARequiredUuidAndTheUnprocessableResponse() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/orders'].post.parameters[?(@.name == 'Idempotency-Key')].in")
+                        .value(contains("header")))
+                .andExpect(jsonPath("$.paths['/api/orders'].post.parameters[?(@.name == 'Idempotency-Key')].required")
+                        .value(contains(true)))
+                .andExpect(jsonPath(
+                        "$.paths['/api/orders'].post.parameters[?(@.name == 'Idempotency-Key')].schema.format")
+                        .value(contains("uuid")))
+                .andExpect(jsonPath("$.paths['/api/orders'].post.responses['422'].description").value(
+                        "The Idempotency-Key was already used for other products or quantities"));
+    }
+
+    /** A purchase of its own, with a key that no other request uses. */
     private ResultActions placeOrder(String token, String... items) throws Exception {
+        return placeOrderWithKey(token, UUID.randomUUID().toString(), items);
+    }
+
+    private ResultActions placeOrderWithKey(String token, String key, String... items) throws Exception {
         String body = "{\"items\": [" + String.join(", ", items) + "]}";
-        return mockMvc.perform(withToken(post(ORDERS).contentType(MediaType.APPLICATION_JSON).content(body), token));
+        return mockMvc.perform(withToken(post(ORDERS).contentType(MediaType.APPLICATION_JSON).content(body)
+                .header(IDEMPOTENCY_KEY, key), token));
+    }
+
+    private void assertKeyRejected(ResultActions result, String detail, long lamp) throws Exception {
+        result.andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(detail));
+
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isZero();
+        assertThat(stockOf(lamp)).isEqualTo(4);
+    }
+
+    /** Checks that the repeated purchase was refused and that the first order and its stock are intact. */
+    private void assertKeyReused(ResultActions result, long lamp) throws Exception {
+        result.andExpect(status().is(422))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.detail").value(KEY_REUSED_DETAIL));
+
+        flushAndClear();
+        assertThat(countOrdersOf(customerId)).isEqualTo(1);
+        assertThat(stockOf(lamp)).isEqualTo(2);
+    }
+
+    private void changeProduct(String change, long productId) throws Exception {
+        if ("edited".equals(change)) {
+            mockMvc.perform(withToken(MockMvcRequestBuilders.put(PRODUCTS + "/" + productId)
+                            .contentType(MediaType.APPLICATION_JSON).content(REPLACEMENT_BODY), adminToken))
+                    .andExpect(status().isOk());
+        } else if ("deleted".equals(change)) {
+            mockMvc.perform(withToken(MockMvcRequestBuilders.delete(PRODUCTS + "/" + productId), adminToken))
+                    .andExpect(status().isNoContent());
+        } else {
+            // The first purchase already took the last unit.
+            assertThat(stockOf(productId)).isZero();
+        }
+        flushAndClear();
     }
 
     private static String item(long productId, int quantity) {

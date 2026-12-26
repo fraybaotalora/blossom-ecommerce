@@ -8,13 +8,14 @@ import com.blossom.ecommerce.order.domain.Order;
 import com.blossom.ecommerce.order.domain.OrderItem;
 import com.blossom.ecommerce.order.service.command.CreateOrderCommand;
 import com.blossom.ecommerce.shared.web.PageQuery;
+import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 @Mapper
 public interface OrderDtoMapper {
 
-    CreateOrderCommand toCommand(CreateOrderRequest request, Long userId);
+    CreateOrderCommand toCommand(CreateOrderRequest request, Long userId, UUID idempotencyKey);
 
     PageQuery toPageQuery(OrderHistoryRequest request);
 

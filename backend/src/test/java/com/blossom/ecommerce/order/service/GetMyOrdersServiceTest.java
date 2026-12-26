@@ -15,6 +15,7 @@ import com.blossom.ecommerce.shared.web.PageQuery;
 import com.blossom.ecommerce.shared.web.PageResult;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,7 +36,7 @@ class GetMyOrdersServiceTest {
         PageQuery page = new PageQuery(2, 5);
         PhysicalProduct lamp = new PhysicalProduct(1L, "Desk lamp", "Lamp", Category.HOME, new BigDecimal("34.50"),
                 true, 2L, 4, null);
-        Order order = Order.create(9L, List.of(OrderItem.create(lamp, 2)));
+        Order order = Order.create(9L, List.of(OrderItem.create(lamp, 2)), UUID.randomUUID());
         PageResult<Order> found = new PageResult<>(List.of(order), 2, 5, 11L);
         when(orderDatabaseService.findByUserId(9L, page)).thenReturn(found);
 
