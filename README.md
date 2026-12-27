@@ -10,6 +10,8 @@ Full-stack e-commerce application for managing products, users and orders.
 
 This README grows with the project and only describes what already works.
 
+The answers to the theoretical questions are in [THEORY.md](THEORY.md).
+
 - [x] Project foundation: Spring Boot, PostgreSQL and test setup
 - [x] CI pipeline with coverage and Sonar analysis
 - [x] Data model and shared error handling
