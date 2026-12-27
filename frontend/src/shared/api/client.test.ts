@@ -95,4 +95,28 @@ describe('apiClient', () => {
       expect(getSession()?.token).toBe('token-a')
     })
   })
+
+  describe('catalog paths', () => {
+    it.each(['/products', '/products/5'])('sends no token to GET %s, even when logged in', async (url) => {
+      saveSession(makeSession({ token: 'token-a' }))
+      const requests = mockApi(() => ({ status: 200, data: [] }))
+
+      await apiClient.get(url)
+
+      expect(requests[0].authorization).toBeUndefined()
+    })
+
+    it.each([
+      ['POST', '/products'],
+      ['GET', '/orders/me'],
+      ['GET', '/products-other'],
+    ])('sends the token to %s %s, which is not a public catalog read', async (method, url) => {
+      saveSession(makeSession({ token: 'token-a' }))
+      const requests = mockApi(() => ({ status: 200, data: [] }))
+
+      await apiClient.request({ method, url, data: method === 'POST' ? {} : undefined })
+
+      expect(requests[0].authorization).toBe('Bearer token-a')
+    })
+  })
 })

@@ -1,9 +1,9 @@
 import type { RouteObject } from 'react-router'
 import { GuestRoute } from '../features/auth/components/GuestRoute.tsx'
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute.tsx'
+import { CatalogPage } from '../features/products/pages/CatalogPage.tsx'
 import { Loading } from '../shared/components/Loading.tsx'
 import { RouteError } from '../shared/components/RouteError.tsx'
-import { HomePage } from './HomePage.tsx'
 import { Layout } from './Layout.tsx'
 import { NotFoundPage } from './NotFoundPage.tsx'
 
@@ -18,7 +18,14 @@ export const routes: RouteObject[] = [
         // A second boundary, so that an error in a page keeps the app bar on screen.
         ErrorBoundary: RouteError,
         children: [
-          { index: true, Component: HomePage },
+          // The home page comes with the application, as it is where most visits start.
+          { index: true, Component: CatalogPage },
+          {
+            path: 'products/:id',
+            lazy: async () => ({
+              Component: (await import('../features/products/pages/ProductDetailPage.tsx')).ProductDetailPage,
+            }),
+          },
           {
             Component: GuestRoute,
             children: [

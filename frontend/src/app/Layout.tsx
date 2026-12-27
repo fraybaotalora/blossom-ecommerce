@@ -3,7 +3,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Toolbar from '@mui/material/Toolbar'
-import { Link, Outlet, useNavigate } from 'react-router'
+import { Link, Outlet, ScrollRestoration, useNavigate } from 'react-router'
 import { useAuth } from '../features/auth/context/AuthContext.ts'
 
 export function Layout() {
@@ -49,6 +49,8 @@ export function Layout() {
       <Container component="main" sx={{ py: 4 }}>
         <Outlet />
       </Container>
+      {/* A new page starts at the top. */}
+      <ScrollRestoration />
     </>
   )
 }

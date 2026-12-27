@@ -1,12 +1,17 @@
-import axios from 'axios'
+import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { clearSession, getSession } from '../session/sessionStore.ts'
 
 export const apiClient = axios.create({ baseURL: '/api', timeout: 10_000 })
 
+// The backend rejects an invalid token even on public routes, so none is sent where none is needed:
+// logging in, registering and reading products.
+function isPublic({ method, url = '' }: InternalAxiosRequestConfig) {
+  return url.startsWith('/auth/') || (method === 'get' && /^\/products(\/|$)/.test(url))
+}
+
 apiClient.interceptors.request.use((config) => {
   const session = getSession()
-  // The backend rejects an invalid token even on public routes, so logging in must not send one.
-  if (session && !config.url?.startsWith('/auth/')) {
+  if (session && !isPublic(config)) {
     config.headers.Authorization = `Bearer ${session.token}`
   }
   return config
