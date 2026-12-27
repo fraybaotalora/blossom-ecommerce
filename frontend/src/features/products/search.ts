@@ -1,5 +1,6 @@
 // The query string of the catalog is the only place where the filters and the page are kept.
 
+import { parsePage } from '../../shared/api/page.ts'
 import { CATEGORIES, type Category } from './api/productsApi.ts'
 import { isValidName, isValidPrice, isValidRange } from './validation.ts'
 
@@ -18,9 +19,6 @@ export interface ProductSearch extends ProductFilters {
 
 export const NO_FILTERS: ProductFilters = { name: '', category: '', minPrice: '', maxPrice: '' }
 
-// The last page that the backend accepts.
-const MAX_PAGE = 21_474_837
-
 /** Anyone can type an address, so what is not valid is ignored. */
 export function parseSearch(queryString: string): ProductSearch {
   const params = new URLSearchParams(queryString)
@@ -35,14 +33,13 @@ export function parseSearch(queryString: string): ProductSearch {
     minPrice = ''
     maxPrice = ''
   }
-  const page = /^[1-9]\d*$/.test(text('page')) ? Number(text('page')) : 1
 
   return {
     name: isValidName(name) ? name : '',
     category,
     minPrice,
     maxPrice,
-    page: page <= MAX_PAGE ? page : 1,
+    page: parsePage(params.get('page')),
   }
 }
 

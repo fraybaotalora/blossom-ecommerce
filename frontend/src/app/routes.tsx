@@ -28,6 +28,12 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'cart',
+            lazy: async () => ({
+              Component: (await import('../features/cart/pages/CartPage.tsx')).CartPage,
+            }),
+          },
+          {
             Component: GuestRoute,
             children: [
               {
@@ -51,6 +57,12 @@ export const routes: RouteObject[] = [
                 path: 'account',
                 lazy: async () => ({
                   Component: (await import('../features/auth/pages/AccountPage.tsx')).AccountPage,
+                }),
+              },
+              {
+                path: 'orders',
+                lazy: async () => ({
+                  Component: (await import('../features/orders/pages/OrdersPage.tsx')).OrdersPage,
                 }),
               },
               {

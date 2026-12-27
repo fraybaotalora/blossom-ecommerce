@@ -21,10 +21,10 @@ This README grows with the project and only describes what already works.
 - [x] React frontend: foundation, registration and login
 - [x] React frontend: catalog with filters and product detail
 - [x] React frontend: product creation for administrators
-- [ ] React frontend: cart and order history
+- [x] React frontend: cart and order history
 - [ ] Docker packaging for the whole application
 
-The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog, the product detail and, for administrators, product creation; it cannot place orders yet.
+The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog, the product detail, the cart, the purchase, the order history and, for administrators, product creation.
 
 ## Tech stack
 
@@ -121,18 +121,23 @@ API_PROXY_TARGET=http://localhost:8090 npm run dev
 |---|---|
 | `/` | Public: the catalog, with its filters and pages |
 | `/products/:id` | Public: the detail of a product |
+| `/cart` | Public: the cart. Buying needs a session |
 | `/products/new` | Administrators: the form for a new product |
 | `/register`, `/login` | Only without a session; otherwise they redirect to the home page |
 | `/account` | Logged in; otherwise it leads to the login page and comes back afterwards |
+| `/orders` | Logged in: my orders, newest first |
 
 - Registering also logs in. If the account is created but that login fails, the login page says so.
 - The forms check the same rules as the backend and show its errors on the field they belong to.
 - The catalog filters by name, category and price range. The filters and the page are in the address, so reloading, going back and sharing the link keep the results.
 - Administrators have a "New product" button in the catalog. The form asks for stock and weight or for a download address, depending on the type of product. Editing and deleting are only available in the API.
 - While new results load, the previous ones stay on screen. A failed load can be tried again, and a search without results can be cleared.
+- A visitor can fill the cart, which survives reloads and logging in, and is shared by all tabs. Logging out empties it.
+- The cart shows the current names, prices and stock, and says which products cannot be bought as they are and why.
+- If the answer to a purchase is lost, the cart says so and the purchase can be sent again, without buying twice.
 - The session survives reloads, is shared by all tabs and ends when the token expires or the backend rejects it.
 
-The code is organized by feature, like the backend: `src/app` (theme, routes and layout), `src/shared` (HTTP client, session, and common components and hooks), `src/features/auth` and `src/features/products`.
+The code is organized by feature, like the backend: `src/app` (theme, routes and layout), `src/shared` (HTTP client, session, and common components and hooks), and one folder for each feature in `src/features`: `auth`, `products`, `cart` and `orders`.
 
 ## API
 
@@ -440,9 +445,11 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **Prices come from the server.** The client only sends ids and quantities. The name and price are copied into the order item, and totals are calculated from those copies instead of being stored.
 - **Flyway owns the schema.** Hibernate only validates it, so every change is versioned and reviewable.
 - **No index for name search.** Matching text inside a name would need the `pg_trgm` extension, which is not worth it at this catalog size.
-- **Context API, not Redux.** The only global state is the session, which changes on login and logout. A context and a hook cover that without another library.
+- **Context API, not Redux.** The only global state is the session and the cart, which change little. A context and a hook for each cover that without another library.
 - **The token is kept in `localStorage`.** It survives reloads and is simple, but any script running on the page can read it, so a cross-site scripting (XSS) flaw would expose it until it expires. In production an `HttpOnly` cookie, which scripts cannot read, would be safer; it needs the backend to set it and CSRF protection turned on.
 - **A proxy instead of CORS.** The browser only talks to the frontend's server, which forwards `/api`, so the backend does not need to allow other origins.
+- **The cart only stores ids and quantities.** Names, prices and stock are read again when it is opened, so it never shows old ones. The total is informative: the backend calculates the real one.
+- **The purchase key is stored with the cart.** Every change creates a new `Idempotency-Key`, and trying again repeats it, even after a reload. The cart also remembers that a purchase was sent without an answer: that purchase may be the reason why there is no stock left, so it can still be repeated.
 - **The session lives outside React.** A small store reads `localStorage`, and both the HTTP client and `AuthProvider` use it. The client can end a session without depending on React, and React follows changes through `useSyncExternalStore`.
 - **Only a rejected token ends the session.** A `401` ends it when the request carried the current token. Login and registration never send one, so there a `401` just means wrong credentials.
 - **Hiding is not protecting.** The web application only shows the product form to administrators, to spare others a form that would fail. The backend is what enforces the role, on every request.

@@ -8,6 +8,7 @@ import { Loading } from '../../../shared/components/Loading.tsx'
 import { LoadError } from '../../../shared/components/LoadError.tsx'
 import { useApiQuery } from '../../../shared/hooks/useApiQuery.ts'
 import { formatPrice } from '../../../shared/money.ts'
+import { AddToCart } from '../../cart/components/AddToCart.tsx'
 import { getProduct, type Product } from '../api/productsApi.ts'
 import { CATEGORY_LABELS } from '../categories.ts'
 import { CategoryArt } from '../components/CategoryArt.tsx'
@@ -91,6 +92,7 @@ function ProductDetail({ product }: { product: Product }) {
           {formatPrice(product.price)}
         </Typography>
         <Typography sx={{ whiteSpace: 'pre-line', mb: 3 }}>{product.description}</Typography>
+        <AddToCart product={product} />
         <Box component="dl" sx={{ m: 0, '& dt': { fontWeight: 600 }, '& dd': { m: 0, mb: 1 } }}>
           <dt>Category</dt>
           <dd>{CATEGORY_LABELS[product.category]}</dd>
