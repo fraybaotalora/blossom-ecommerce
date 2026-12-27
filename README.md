@@ -300,12 +300,11 @@ Integration tests start their own PostgreSQL with Testcontainers, so they do not
 
 ## Continuous integration
 
-GitHub Actions runs on every pull request to `main` and after every merge:
+GitHub Actions runs on every pull request to `main` and after every merge, with two jobs.
 
-1. Builds the backend and runs the unit and integration tests. The build fails below 80% line coverage.
-2. Sends the results to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request.
+The backend job builds the backend and runs the unit and integration tests. The build fails below 80% line coverage.
 
-The analysis needs a `SONAR_TOKEN` repository secret. Without it, that step is skipped.
+When it has passed, the Sonar job sends the code and its coverage to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request. It is configured in `sonar-project.properties` and needs a `SONAR_TOKEN` repository secret; without it, the analysis is skipped.
 
 ## Data model
 

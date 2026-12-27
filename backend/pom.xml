@@ -23,15 +23,6 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <springdoc.version>3.3.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
-
-        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-        <sonar.organization>fraybaotalora</sonar.organization>
-        <sonar.projectKey>fraybaotalora_blossom-ecommerce</sonar.projectKey>
-        <!-- Count the integration tests too, not only the unit tests -->
-        <sonar.junit.reportPaths>target/surefire-reports,target/failsafe-reports</sonar.junit.reportPaths>
-        <!-- Classes without measurable code in JaCoCo: the main class and the Lombok-only entities -->
-        <sonar.coverage.exclusions>**/EcommerceApplication.java,**/*Entity.java</sonar.coverage.exclusions>
     </properties>
 
     <dependencies>
@@ -107,15 +98,6 @@
     </dependencies>
 
     <build>
-        <pluginManagement>
-            <plugins>
-                <plugin>
-                    <groupId>org.sonarsource.scanner.maven</groupId>
-                    <artifactId>sonar-maven-plugin</artifactId>
-                    <version>${sonar-maven-plugin.version}</version>
-                </plugin>
-            </plugins>
-        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
