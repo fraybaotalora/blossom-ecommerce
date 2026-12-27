@@ -91,6 +91,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the images and start everything
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Check the web application, and the API through it
+        run: |
+          curl -fsS http://localhost:3000/ | grep 'id="root"'
+          curl -fsS 'http://localhost:3000/api/products?size=1' | grep '"content"'
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
+
   sonar:
     name: Sonar analysis
     needs: [backend, frontend]
