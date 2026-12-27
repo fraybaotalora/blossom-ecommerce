@@ -18,10 +18,11 @@ This README grows with the project and only describes what already works.
 - [x] Product search
 - [x] Orders and order history
 - [x] Idempotent order creation
-- [ ] React frontend
+- [x] React frontend: foundation, registration and login
+- [ ] React frontend: catalog, cart and order history
 - [ ] Docker packaging for the whole application
 
-The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. There is no frontend yet.
+The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout and an account page; it does not show products or orders yet.
 
 ## Tech stack
 
@@ -33,7 +34,8 @@ The backend covers registration, login, product management, product search, orde
 | Database | PostgreSQL 18, Flyway migrations |
 | Testing | JUnit, AssertJ, MockMvc, Testcontainers, JaCoCo |
 | CI | GitHub Actions, SonarQube Cloud |
-| Frontend (planned) | React, TypeScript, Vite, Material UI, Context API, axios |
+| Frontend | React 19, TypeScript 7, Vite 8, Material UI 9, React Router 8, React Hook Form, axios, Context API |
+| Frontend tooling | oxlint, Vitest, React Testing Library, jsdom |
 
 ## Running the backend locally
 
@@ -83,6 +85,47 @@ To change them, copy `.env.example` to `.env`. Compose reads that file automatic
 ```bash
 set -a; source .env; set +a
 ```
+
+## Running the frontend locally
+
+Requirements: Node 26 (the version in `frontend/.nvmrc`; 22.22.2 or later also meets the dependencies) and the backend running.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+The application is at `http://localhost:5173`. The development server forwards every `/api` request to `http://localhost:8080`. If the backend listens somewhere else, set `API_PROXY_TARGET` in the shell:
+
+```bash
+API_PROXY_TARGET=http://localhost:8090 npm run dev
+```
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Development server with the `/api` proxy |
+| `npm run build` | Type check and production build in `dist/` |
+| `npm run preview` | Serves the build locally, with the same proxy |
+| `npm run lint` | oxlint; warnings fail too |
+| `npm run typecheck` | TypeScript in strict mode, without output |
+| `npm test` | Runs the tests once; they need neither the backend nor a browser |
+| `npm run test:coverage` | Runs the tests and fails below 80% line coverage |
+| `npm run test:watch` | Runs the tests on every change |
+
+### What it does
+
+| Page | Access |
+|---|---|
+| `/` | Public |
+| `/register`, `/login` | Only without a session; otherwise they redirect to the home page |
+| `/account` | Logged in; otherwise it leads to the login page and comes back afterwards |
+
+- Registering also logs in. If the account is created but that login fails, the login page says so.
+- The forms check the same rules as the backend and show its errors on the field they belong to.
+- The session survives reloads, is shared by all tabs and ends when the token expires or the backend rejects it.
+
+The code is organized by feature, like the backend: `src/app` (theme, routes and layout), `src/shared` (HTTP client, session and common components) and `src/features/auth`.
 
 ## API
 
@@ -298,13 +341,17 @@ Run these from `backend/`:
 
 Integration tests start their own PostgreSQL with Testcontainers, so they do not use the local database. The coverage report is written to `backend/target/site/jacoco/index.html`.
 
+For the frontend, run `npm test` from `frontend/`. The tests render the real routes and use them as a person would, by label and button text. Only the HTTP layer is replaced, so the token and error handling run for real. `npm run test:coverage` also fails below 80% line coverage, like the backend, and writes its report to `frontend/coverage/index.html`.
+
 ## Continuous integration
 
-GitHub Actions runs on every pull request to `main` and after every merge, with two jobs.
+GitHub Actions runs on every pull request to `main` and after every merge, with three jobs.
 
 The backend job builds the backend and runs the unit and integration tests. The build fails below 80% line coverage.
 
-When it has passed, the Sonar job sends the code and its coverage to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request. It is configured in `sonar-project.properties` and needs a `SONAR_TOKEN` repository secret; without it, the analysis is skipped.
+The frontend job runs at the same time. It installs the locked dependencies with `npm ci`, then runs the linter, the type check, the tests with their coverage threshold and the production build.
+
+When both have passed, the Sonar job sends the code and the coverage of the two to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request. It is configured in `sonar-project.properties` and needs a `SONAR_TOKEN` repository secret; without it, the analysis is skipped.
 
 ## Data model
 
@@ -386,11 +433,19 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **Prices come from the server.** The client only sends ids and quantities. The name and price are copied into the order item, and totals are calculated from those copies instead of being stored.
 - **Flyway owns the schema.** Hibernate only validates it, so every change is versioned and reviewable.
 - **No index for name search.** Matching text inside a name would need the `pg_trgm` extension, which is not worth it at this catalog size.
+- **Context API, not Redux.** The only global state is the session, which changes on login and logout. A context and a hook cover that without another library.
+- **The token is kept in `localStorage`.** It survives reloads and is simple, but any script running on the page can read it, so a cross-site scripting (XSS) flaw would expose it until it expires. In production an `HttpOnly` cookie, which scripts cannot read, would be safer; it needs the backend to set it and CSRF protection turned on.
+- **A proxy instead of CORS.** The browser only talks to the frontend's server, which forwards `/api`, so the backend does not need to allow other origins.
+- **The session lives outside React.** A small store reads `localStorage`, and both the HTTP client and `AuthProvider` use it. The client can end a session without depending on React, and React follows changes through `useSyncExternalStore`.
+- **Only a rejected token ends the session.** A `401` ends it when the request carried the current token. Login and registration never send one, so there a `401` just means wrong credentials.
+- **oxlint as the linter.** `typescript-eslint` does not support TypeScript 7 yet; oxlint has its own parser.
 
 ## Challenges
 
 - **Errors raised before the controllers.** Security filters run outside the reach of the exception handler, so they have their own `ProblemDetail` responses. In the other direction, the handler for unexpected errors would have turned a security exception thrown by a controller into a `500`; it now lets those reach the filters.
 - **JSON values changed on the way in.** By default, a stock of `2.5` was stored as `2` and a category of `0` was read as the first category. Both are now rejected with a `400`.
 - **BCrypt stops at 72 bytes.** Characters outside ASCII take more than one byte, so the limit is validated in bytes and reported as a `400`.
+- **A stale token breaks public routes.** The backend answers `401` to an invalid token even where no token is needed, so sending an old one with a login would make it fail. The client leaves the token out of `/auth` requests.
+- **Logging out on a protected page.** Ending the session first made the protected route redirect to the login page. The application now goes to the home page and only then ends the session.
 - **Testcontainers on Colima.** Its helper container could not mount the Docker socket from the macOS path. The `integration` Maven profile sets the path used inside the virtual machine.
 - **Fast builds and real coverage.** Integration tests need Docker, but a normal build should not. They run in a separate Maven profile, which also enforces the coverage threshold because it is the only run that measures all the tests.
