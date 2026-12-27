@@ -1,0 +1,7 @@
+# Only what the build needs.
+*
+!pom.xml
+!lombok.config
+!src
+src/test
+**/.DS_Store

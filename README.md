@@ -22,7 +22,7 @@ This README grows with the project and only describes what already works.
 - [x] React frontend: catalog with filters and product detail
 - [x] React frontend: product creation for administrators
 - [x] React frontend: cart and order history
-- [ ] Docker packaging for the whole application
+- [x] Docker packaging for the whole application
 
 The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog, the product detail, the cart, the purchase, the order history and, for administrators, product creation.
 
@@ -35,9 +35,32 @@ The backend covers registration, login, product management, product search, orde
 | API documentation | OpenAPI and Swagger UI (springdoc) |
 | Database | PostgreSQL 18, Flyway migrations |
 | Testing | JUnit, AssertJ, MockMvc, Testcontainers, JaCoCo |
+| Packaging | Docker, Docker Compose, nginx |
 | CI | GitHub Actions, SonarQube Cloud |
 | Frontend | React 19, TypeScript 7, Vite 8, Material UI 9, React Router 8, React Hook Form, axios, Context API |
 | Frontend tooling | oxlint, Vitest, React Testing Library, jsdom |
+
+## Running everything with Docker
+
+Requirements: Docker with Compose. Neither Java nor Node is needed. From the repository root:
+
+```bash
+docker compose up --build
+```
+
+With the standalone Compose binary, use `docker-compose` here and below.
+
+| Address | What it is |
+|---|---|
+| `http://localhost:3000` | The web application |
+| `http://localhost:8080/swagger-ui.html` | The API documentation |
+
+The first time takes a few minutes, because it downloads the images and the dependencies. Each service waits for the one it needs: first the database, then the backend and last the web application. Log in with one of the [demo accounts](#demo-accounts).
+
+- **Stop it:** `Ctrl+C`, or `docker compose down`. The data is kept.
+- **Start from scratch:** `docker compose down -v` also deletes the data.
+- **A port is in use:** set `WEB_PORT`, `API_PORT` or `DB_PORT`, for example `WEB_PORT=3100 docker compose up --build`.
+- **Keep the sessions after a restart:** set `JWT_SECRET`, as explained in [Configuration](#configuration).
 
 ## Running the backend locally
 
@@ -46,10 +69,8 @@ Requirements: JDK 25, Maven and Docker with Compose.
 1. Start PostgreSQL from the repository root:
 
    ```bash
-   docker compose up -d --wait
+   docker compose up -d --wait postgres
    ```
-
-   With the standalone Compose binary, use `docker-compose` instead.
 
 2. Start the backend:
 
@@ -68,7 +89,9 @@ The defaults work without any setup. They are for local development only.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_HOST` | `localhost` | Database host |
+| `WEB_PORT` | `3000` | Port of the web application in Docker, published on `127.0.0.1` |
+| `API_PORT` | `8080` | Port of the API in Docker, published on `127.0.0.1` |
+| `DB_HOST` | `localhost` | Database host. Compose does not use it |
 | `DB_PORT` | `5432` | Port published on `127.0.0.1` |
 | `DB_NAME` | `ecommerce` | Database name |
 | `DB_USER` | `ecommerce` | Database user |
@@ -357,13 +380,15 @@ For the frontend, run `npm test` from `frontend/`. The tests render the real rou
 
 ## Continuous integration
 
-GitHub Actions runs on every pull request to `main` and after every merge, with three jobs.
+GitHub Actions runs on every pull request to `main` and after every merge, with four jobs.
 
 The backend job builds the backend and runs the unit and integration tests. The build fails below 80% line coverage.
 
 The frontend job runs at the same time. It installs the locked dependencies with `npm ci`, then runs the linter, the type check, the tests with their coverage threshold and the production build.
 
-When both have passed, the Sonar job sends the code and the coverage of the two to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request. It is configured in `sonar-project.properties` and needs a `SONAR_TOKEN` repository secret; without it, the analysis is skipped.
+The Docker job, also in parallel, builds the images from scratch, starts everything with Compose, and checks that the web application answers and reaches the API.
+
+When the backend and frontend jobs have passed, the Sonar job sends the code and its coverage to SonarQube Cloud, which reports coverage, bugs and duplicated code on the pull request. It is configured in `sonar-project.properties` and needs a `SONAR_TOKEN` repository secret; without it, the analysis is skipped.
 
 ## Data model
 
@@ -448,6 +473,8 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **Context API, not Redux.** The only global state is the session and the cart, which change little. A context and a hook for each cover that without another library.
 - **The token is kept in `localStorage`.** It survives reloads and is simple, but any script running on the page can read it, so a cross-site scripting (XSS) flaw would expose it until it expires. In production an `HttpOnly` cookie, which scripts cannot read, would be safer; it needs the backend to set it and CSRF protection turned on.
 - **A proxy instead of CORS.** The browser only talks to the frontend's server, which forwards `/api`, so the backend does not need to allow other origins.
+- **nginx in front of the backend.** In Docker, nginx serves the web application and forwards `/api`, as the development server does. The browser sees one origin, so the same code works in both. It also sends a content security policy that only allows scripts from the application itself.
+- **Small images that do not run as root.** The build tools stay in a first stage. The final images only hold a Java runtime with the application, and nginx with the built files.
 - **The cart only stores ids and quantities.** Names, prices and stock are read again when it is opened, so it never shows old ones. The total is informative: the backend calculates the real one.
 - **The purchase key is stored with the cart.** Every change creates a new `Idempotency-Key`, and trying again repeats it, even after a reload. The cart also remembers that a purchase was sent without an answer: that purchase may be the reason why there is no stock left, so it can still be repeated.
 - **The session lives outside React.** A small store reads `localStorage`, and both the HTTP client and `AuthProvider` use it. The client can end a session without depending on React, and React follows changes through `useSyncExternalStore`.
