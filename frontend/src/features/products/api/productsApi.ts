@@ -1,3 +1,4 @@
+import { toApiError } from '../../../shared/api/apiError.ts'
 import { apiClient } from '../../../shared/api/client.ts'
 import type { Page } from '../../../shared/api/page.ts'
 import type { ProductSearch } from '../search.ts'
@@ -47,6 +48,23 @@ export async function getProducts({ page, ...filters }: ProductSearch, signal: A
 export async function getProduct(id: number, signal: AbortSignal) {
   const response = await apiClient.get<Product>(`/products/${id}`, { signal })
   return response.data
+}
+
+/** The products with these ids, without those that no longer exist. */
+export async function getExistingProducts(ids: number[], signal: AbortSignal) {
+  const products = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return await getProduct(id, signal)
+      } catch (error) {
+        if (toApiError(error).status === 404) {
+          return undefined
+        }
+        throw error
+      }
+    }),
+  )
+  return products.filter((product) => product !== undefined)
 }
 
 export async function createProduct(product: NewProduct) {

@@ -10,6 +10,8 @@ export interface RecordedRequest {
   authorization: string | undefined
   /** The query parameters that are actually sent. Only present on requests that have some. */
   params?: Record<string, unknown>
+  /** Only present on requests that send the header. */
+  idempotencyKey?: string
 }
 
 /** What the fake backend answers: a status with an optional body, or a request that never got a response. */
@@ -29,12 +31,14 @@ export function mockApi(handler: ApiHandler): RecordedRequest[] {
 
   apiClient.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
     const authorization = config.headers.get('Authorization')
+    const idempotencyKey = config.headers.get('Idempotency-Key')
     const request: RecordedRequest = {
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
       body: typeof config.data === 'string' ? JSON.parse(config.data) : undefined,
       authorization: typeof authorization === 'string' ? authorization : undefined,
       ...(config.params ? { params: withoutUndefined(config.params) } : {}),
+      ...(typeof idempotencyKey === 'string' ? { idempotencyKey } : {}),
     }
     requests.push(request)
 

@@ -1,14 +1,13 @@
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import LinearProgress from '@mui/material/LinearProgress'
-import Pagination from '@mui/material/Pagination'
-import PaginationItem from '@mui/material/PaginationItem'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { Link } from 'react-router'
 import type { Page } from '../../../shared/api/page.ts'
 import { Loading } from '../../../shared/components/Loading.tsx'
 import { LoadError } from '../../../shared/components/LoadError.tsx'
+import { PageLinks } from '../../../shared/components/PageLinks.tsx'
 import type { ApiQuery } from '../../../shared/hooks/useApiQuery.ts'
 import type { Product } from '../api/productsApi.ts'
 import { toSearchString, type ProductSearch } from '../search.ts'
@@ -101,24 +100,11 @@ function Content({ query: { data, error, loading, retry }, search, onClear }: Pr
           </li>
         ))}
       </Box>
-      {data.totalPages > 1 && (
-        <Pagination
-          count={data.totalPages}
-          page={Math.min(search.page, data.totalPages)}
-          // Fewer numbers, so that it fits on a phone.
-          siblingCount={0}
-          color="primary"
-          sx={{ mt: 3, '& ul': { justifyContent: 'center' } }}
-          renderItem={(item) => (
-            // Real links, which can be opened in another tab.
-            <PaginationItem
-              {...item}
-              component={Link}
-              to={{ search: toSearchString({ ...search, page: item.page ?? 1 }) }}
-            />
-          )}
-        />
-      )}
+      <PageLinks
+        totalPages={data.totalPages}
+        page={search.page}
+        searchOf={(page) => toSearchString({ ...search, page })}
+      />
     </>
   )
 }

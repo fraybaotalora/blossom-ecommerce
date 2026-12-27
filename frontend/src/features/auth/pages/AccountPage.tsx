@@ -1,5 +1,7 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { Link } from 'react-router'
 import { useAuth } from '../context/AuthContext.ts'
 
 export function AccountPage() {
@@ -24,6 +26,9 @@ export function AccountPage() {
         <dt>Account type</dt>
         <dd>{user.role === 'ADMIN' ? 'Administrator' : 'Customer'}</dd>
       </Box>
+      <Button component={Link} to="/orders" variant="outlined">
+        View my orders
+      </Button>
     </>
   )
 }

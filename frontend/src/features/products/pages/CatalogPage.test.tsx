@@ -291,15 +291,18 @@ describe('CatalogPage', () => {
     })
 
     it('does not add a history entry when the same search is sent again', async () => {
-      mockApi(catalogWith(productPage([DESK_LAMP])))
+      const requests = mockApi(catalogWith(productPage([DESK_LAMP])))
       const router = renderApp('/')
       const user = userEvent.setup()
       await waitForProducts(DESK_LAMP.name)
       await user.type(nameField(), 'lamp')
       await user.click(searchButton())
-      await waitFor(() => expect(router.state.location.search).toBe('?name=lamp'))
+      // The request shows that the page already knows its new address.
+      await waitFor(() => expect(requests.at(-1)?.params).toMatchObject({ name: 'lamp' }))
 
       await user.click(searchButton())
+      await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
+      expect(router.state.location.search).toBe('?name=lamp')
       await act(async () => {
         await router.navigate(-1)
       })
@@ -519,7 +522,7 @@ describe('CatalogPage', () => {
     })
 
     it('shows the errors that the server sends on their fields, and keeps what was typed', async () => {
-      mockApi(() => ({
+      const requests = mockApi(() => ({
         status: 400,
         data: {
           detail: 'Validation failed',
@@ -536,6 +539,8 @@ describe('CatalogPage', () => {
       await user.type(priceField('Maximum price'), '5')
       await user.click(searchButton())
 
+      // From here on, the errors are those of the search, not those of the first load.
+      await waitFor(() => expect(requests).toHaveLength(2))
       await waitFor(() => expect(nameField()).toHaveAttribute('aria-invalid', 'true'))
       expect(nameField()).toHaveAccessibleDescription('Name contains characters that are not allowed')
       expect(priceField('Maximum price')).toHaveAccessibleDescription('Maximum price is too high')
