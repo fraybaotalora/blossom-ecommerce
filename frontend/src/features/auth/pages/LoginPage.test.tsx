@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { deferred, mockApi, type Reply } from '../../../test/api.ts'
+import { CATALOG_REQUEST, deferred, mockApi, withEmptyCatalog, type Reply } from '../../../test/api.ts'
 import { ANA, HOUR_MS, loginBody } from '../../../test/fixtures.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { getSession } from '../../../shared/session/sessionStore.ts'
@@ -23,7 +23,7 @@ function logInButton() {
 
 describe('LoginPage', () => {
   it('logs in with the typed credentials and lands on the home page', async () => {
-    const requests = mockApi(() => ({ status: 200, data: loginBody() }))
+    const requests = mockApi(withEmptyCatalog(() => ({ status: 200, data: loginBody() })))
     const router = renderApp('/login')
     await screen.findByRole('heading', { name: 'Log in' })
     const user = userEvent.setup()
@@ -32,9 +32,10 @@ describe('LoginPage', () => {
     await user.type(passwordField(), 'correct-horse')
     await user.click(logInButton())
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to Blossom' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByText('You are logged in as Ana Pérez.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: ANA.name })).toBeInTheDocument()
+    expect(await screen.findByText('There are no products yet.')).toBeInTheDocument()
     expect(requests).toStrictEqual([
       {
         method: 'POST',
@@ -42,11 +43,13 @@ describe('LoginPage', () => {
         body: { email: 'Ana@Example.com', password: 'correct-horse' },
         authorization: undefined,
       },
+      // Then the home page asks for the products, without the new token.
+      CATALOG_REQUEST,
     ])
   })
 
   it('keeps the session for the time the backend grants', async () => {
-    mockApi(() => ({ status: 200, data: loginBody() }))
+    mockApi(withEmptyCatalog(() => ({ status: 200, data: loginBody() })))
     renderApp('/login')
     await screen.findByRole('heading', { name: 'Log in' })
     const user = userEvent.setup()
@@ -55,7 +58,7 @@ describe('LoginPage', () => {
     await user.type(emailField(), 'ana@example.com')
     await user.type(passwordField(), 'correct-horse')
     await user.click(logInButton())
-    await screen.findByRole('heading', { name: 'Welcome to Blossom' })
+    await screen.findByRole('heading', { name: 'Products' })
 
     const expiresAt = getSession()?.expiresAt
     expect(expiresAt).toBeGreaterThanOrEqual(before + HOUR_MS)
@@ -162,7 +165,7 @@ describe('LoginPage', () => {
 
   it('disables the button and sends one request while the login is pending, even with repeated Enter', async () => {
     const gate = deferred<Reply>()
-    const requests = mockApi(() => gate.promise)
+    const requests = mockApi(withEmptyCatalog(() => gate.promise))
     renderApp('/login')
     await screen.findByRole('heading', { name: 'Log in' })
     const user = userEvent.setup()
@@ -174,8 +177,9 @@ describe('LoginPage', () => {
     expect(requests).toHaveLength(1)
 
     gate.resolve({ status: 200, data: loginBody() })
-    expect(await screen.findByRole('heading', { name: 'Welcome to Blossom' })).toBeInTheDocument()
-    expect(requests).toHaveLength(1)
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
+    expect(await screen.findByText('There are no products yet.')).toBeInTheDocument()
+    expect(requests.map(({ url }) => url)).toStrictEqual([LOGIN, CATALOG_REQUEST.url])
   })
 
   it('does not apply the registration password rules to the login', async () => {
@@ -196,7 +200,7 @@ describe('LoginPage', () => {
 
   it('can log in again after a failed attempt', async () => {
     let attempt = 0
-    mockApi(() => (++attempt === 1 ? { status: 401 } : { status: 200, data: loginBody(ANA) }))
+    mockApi(withEmptyCatalog(() => (++attempt === 1 ? { status: 401 } : { status: 200, data: loginBody(ANA) })))
     const router = renderApp('/login')
     await screen.findByRole('heading', { name: 'Log in' })
     const user = userEvent.setup()
@@ -210,7 +214,7 @@ describe('LoginPage', () => {
     await user.type(passwordField(), 'correct-horse')
     await user.click(logInButton())
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to Blossom' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
     expect(getSession()?.user).toStrictEqual(ANA)
   })

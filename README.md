@@ -19,10 +19,11 @@ This README grows with the project and only describes what already works.
 - [x] Orders and order history
 - [x] Idempotent order creation
 - [x] React frontend: foundation, registration and login
-- [ ] React frontend: catalog, cart and order history
+- [x] React frontend: catalog with filters and product detail
+- [ ] React frontend: cart and order history
 - [ ] Docker packaging for the whole application
 
-The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout and an account page; it does not show products or orders yet.
+The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog and the product detail; it cannot place orders yet.
 
 ## Tech stack
 
@@ -117,15 +118,18 @@ API_PROXY_TARGET=http://localhost:8090 npm run dev
 
 | Page | Access |
 |---|---|
-| `/` | Public |
+| `/` | Public: the catalog, with its filters and pages |
+| `/products/:id` | Public: the detail of a product |
 | `/register`, `/login` | Only without a session; otherwise they redirect to the home page |
 | `/account` | Logged in; otherwise it leads to the login page and comes back afterwards |
 
 - Registering also logs in. If the account is created but that login fails, the login page says so.
 - The forms check the same rules as the backend and show its errors on the field they belong to.
+- The catalog filters by name, category and price range. The filters and the page are in the address, so reloading, going back and sharing the link keep the results.
+- While new results load, the previous ones stay on screen. A failed load can be tried again, and a search without results can be cleared.
 - The session survives reloads, is shared by all tabs and ends when the token expires or the backend rejects it.
 
-The code is organized by feature, like the backend: `src/app` (theme, routes and layout), `src/shared` (HTTP client, session and common components) and `src/features/auth`.
+The code is organized by feature, like the backend: `src/app` (theme, routes and layout), `src/shared` (HTTP client, session, and common components and hooks), `src/features/auth` and `src/features/products`.
 
 ## API
 
@@ -438,6 +442,10 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **A proxy instead of CORS.** The browser only talks to the frontend's server, which forwards `/api`, so the backend does not need to allow other origins.
 - **The session lives outside React.** A small store reads `localStorage`, and both the HTTP client and `AuthProvider` use it. The client can end a session without depending on React, and React follows changes through `useSyncExternalStore`.
 - **Only a rejected token ends the session.** A `401` ends it when the request carried the current token. Login and registration never send one, so there a `401` just means wrong credentials.
+- **The address holds the search.** The filter form writes to the query string and the list reads from it, so there is no second copy to keep in step. Invalid values in a typed address are ignored.
+- **Searching with a button.** One request per search, not one per keystroke.
+- **A small hook reads the API.** `useApiQuery` covers loading, errors, retries and cancelling the previous request. A library such as TanStack Query would add a cache, which two screens do not need.
+- **Prices are shown in US dollars.** The API stores amounts without a currency.
 - **oxlint as the linter.** `typescript-eslint` does not support TypeScript 7 yet; oxlint has its own parser.
 
 ## Challenges
@@ -445,7 +453,8 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **Errors raised before the controllers.** Security filters run outside the reach of the exception handler, so they have their own `ProblemDetail` responses. In the other direction, the handler for unexpected errors would have turned a security exception thrown by a controller into a `500`; it now lets those reach the filters.
 - **JSON values changed on the way in.** By default, a stock of `2.5` was stored as `2` and a category of `0` was read as the first category. Both are now rejected with a `400`.
 - **BCrypt stops at 72 bytes.** Characters outside ASCII take more than one byte, so the limit is validated in bytes and reported as a `400`.
-- **A stale token breaks public routes.** The backend answers `401` to an invalid token even where no token is needed, so sending an old one with a login would make it fail. The client leaves the token out of `/auth` requests.
+- **A stale token breaks public routes.** The backend answers `401` to an invalid token even where no token is needed, so sending an old one with a login would make it fail. The client leaves the token out of `/auth` requests and out of the public reads of products.
+- **Answers that arrive out of order.** If a search is slower than the next one, its late answer would replace the right results. Each search cancels the previous request and ignores whatever it still returns.
 - **Logging out on a protected page.** Ending the session first made the protected route redirect to the login page. The application now goes to the home page and only then ends the session.
 - **Testcontainers on Colima.** Its helper container could not mount the Docker socket from the macOS path. The `integration` Maven profile sets the path used inside the virtual machine.
 - **Fast builds and real coverage.** Integration tests need Docker, but a normal build should not. They run in a separate Maven profile, which also enforces the coverage threshold because it is the only run that measures all the tests.

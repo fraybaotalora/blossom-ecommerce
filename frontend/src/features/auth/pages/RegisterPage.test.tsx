@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { mockApi } from '../../../test/api.ts'
+import { CATALOG_REQUEST, mockApi, withEmptyCatalog } from '../../../test/api.ts'
 import { ANA, loginBody } from '../../../test/fixtures.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { getSession } from '../../../shared/session/sessionStore.ts'
@@ -36,33 +36,39 @@ async function fillForm(name: string, email: string, password: string) {
 
 describe('RegisterPage', () => {
   it('creates the account, logs in with the same credentials and lands on the home page', async () => {
-    const requests = mockApi((request) =>
-      request.url === REGISTER ? { status: 201, data: ANA } : { status: 200, data: loginBody(ANA) },
+    const requests = mockApi(
+      withEmptyCatalog((request) =>
+        request.url === REGISTER ? { status: 201, data: ANA } : { status: 200, data: loginBody(ANA) },
+      ),
     )
     const router = renderApp('/register')
     await screen.findByRole('heading', { name: 'Create an account' })
 
     await fillForm('Ana Pérez', 'ana@example.com', 'correct-horse')
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to Blossom' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByText('You are logged in as Ana Pérez.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: ANA.name })).toBeInTheDocument()
+    expect(await screen.findByText('There are no products yet.')).toBeInTheDocument()
     expect(requests.map(({ url, body }) => ({ url, body }))).toStrictEqual([
       { url: REGISTER, body: { name: 'Ana Pérez', email: 'ana@example.com', password: 'correct-horse' } },
       { url: LOGIN, body: { email: 'ana@example.com', password: 'correct-horse' } },
+      { url: CATALOG_REQUEST.url, body: undefined },
     ])
   })
 
   it('sends the email without the spaces around it', async () => {
-    const requests = mockApi((request) =>
-      request.url === REGISTER ? { status: 201, data: ANA } : { status: 200, data: loginBody(ANA) },
+    const requests = mockApi(
+      withEmptyCatalog((request) =>
+        request.url === REGISTER ? { status: 201, data: ANA } : { status: 200, data: loginBody(ANA) },
+      ),
     )
     renderApp('/register')
     await screen.findByRole('heading', { name: 'Create an account' })
 
     await fillForm('Ana Pérez', '  ana@example.com  ', 'correct-horse')
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to Blossom' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument()
     expect(requests[0].body).toMatchObject({ email: 'ana@example.com' })
     expect(requests[1].body).toStrictEqual({ email: 'ana@example.com', password: 'correct-horse' })
   })
