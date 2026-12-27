@@ -6,27 +6,24 @@
 
 Full-stack e-commerce application for managing products, users and orders.
 
-## Status
+## Deliverables
 
-This README grows with the project and only describes what already works.
+| What | Where |
+|---|---|
+| Demo video: registration, search, purchase and order history | [Watch on Google Drive](https://drive.google.com/file/d/1Ov3Qnm3Pxc11Ca0Q2GHccgx--hJkk2Xg/view?usp=sharing) |
+| Answers to the theoretical questions | [THEORY.md](THEORY.md) |
+| How to run it | [With Docker](#running-everything-with-docker), or [the backend](#running-the-backend-locally) and [the frontend](#running-the-frontend-locally) separately |
+| Endpoint documentation | [API](#api), and Swagger UI once it is running |
+| Design decisions and challenges | [Design decisions](#design-decisions) and [Challenges](#challenges) |
+| Automated tests | [Tests](#tests) |
 
-The answers to the theoretical questions are in [THEORY.md](THEORY.md).
+## Features
 
-- [x] Project foundation: Spring Boot, PostgreSQL and test setup
-- [x] CI pipeline with coverage and Sonar analysis
-- [x] Data model and shared error handling
-- [x] Users and JWT security
-- [x] Product management
-- [x] Product search
-- [x] Orders and order history
-- [x] Idempotent order creation
-- [x] React frontend: foundation, registration and login
-- [x] React frontend: catalog with filters and product detail
-- [x] React frontend: product creation for administrators
-- [x] React frontend: cart and order history
-- [x] Docker packaging for the whole application
-
-The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog, the product detail, the cart, the purchase, the order history and, for administrators, product creation.
+- **Accounts:** registration, login and logout with JWT, and two roles.
+- **Products:** full CRUD for administrators in the API, and search by name, category and price range.
+- **Orders:** purchases with stock control that are safe to retry, and the order history of each user.
+- **Web application:** catalog with filters, product detail, cart, purchase, order history and account page. Administrators can also create products.
+- **Extras:** Docker packaging, Swagger, frontend tests, responsive design and a CI pipeline.
 
 ## Tech stack
 
