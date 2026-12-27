@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router'
+import { AdminRoute } from '../features/auth/components/AdminRoute.tsx'
 import { GuestRoute } from '../features/auth/components/GuestRoute.tsx'
 import { ProtectedRoute } from '../features/auth/components/ProtectedRoute.tsx'
 import { CatalogPage } from '../features/products/pages/CatalogPage.tsx'
@@ -51,6 +52,17 @@ export const routes: RouteObject[] = [
                 lazy: async () => ({
                   Component: (await import('../features/auth/pages/AccountPage.tsx')).AccountPage,
                 }),
+              },
+              {
+                Component: AdminRoute,
+                children: [
+                  {
+                    path: 'products/new',
+                    lazy: async () => ({
+                      Component: (await import('../features/products/pages/NewProductPage.tsx')).NewProductPage,
+                    }),
+                  },
+                ],
               },
             ],
           },
