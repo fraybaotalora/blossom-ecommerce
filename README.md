@@ -20,10 +20,11 @@ This README grows with the project and only describes what already works.
 - [x] Idempotent order creation
 - [x] React frontend: foundation, registration and login
 - [x] React frontend: catalog with filters and product detail
+- [x] React frontend: product creation for administrators
 - [ ] React frontend: cart and order history
 - [ ] Docker packaging for the whole application
 
-The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog and the product detail; it cannot place orders yet.
+The backend covers registration, login, product management, product search, orders (safe to retry) and the order history. The web application covers registration, login, logout, an account page, the catalog, the product detail and, for administrators, product creation; it cannot place orders yet.
 
 ## Tech stack
 
@@ -120,12 +121,14 @@ API_PROXY_TARGET=http://localhost:8090 npm run dev
 |---|---|
 | `/` | Public: the catalog, with its filters and pages |
 | `/products/:id` | Public: the detail of a product |
+| `/products/new` | Administrators: the form for a new product |
 | `/register`, `/login` | Only without a session; otherwise they redirect to the home page |
 | `/account` | Logged in; otherwise it leads to the login page and comes back afterwards |
 
 - Registering also logs in. If the account is created but that login fails, the login page says so.
 - The forms check the same rules as the backend and show its errors on the field they belong to.
 - The catalog filters by name, category and price range. The filters and the page are in the address, so reloading, going back and sharing the link keep the results.
+- Administrators have a "New product" button in the catalog. The form asks for stock and weight or for a download address, depending on the type of product. Editing and deleting are only available in the API.
 - While new results load, the previous ones stay on screen. A failed load can be tried again, and a search without results can be cleared.
 - The session survives reloads, is shared by all tabs and ends when the token expires or the backend rejects it.
 
@@ -442,6 +445,7 @@ Errors use the standard `ProblemDetail` format (RFC 9457). Validation errors als
 - **A proxy instead of CORS.** The browser only talks to the frontend's server, which forwards `/api`, so the backend does not need to allow other origins.
 - **The session lives outside React.** A small store reads `localStorage`, and both the HTTP client and `AuthProvider` use it. The client can end a session without depending on React, and React follows changes through `useSyncExternalStore`.
 - **Only a rejected token ends the session.** A `401` ends it when the request carried the current token. Login and registration never send one, so there a `401` just means wrong credentials.
+- **Hiding is not protecting.** The web application only shows the product form to administrators, to spare others a form that would fail. The backend is what enforces the role, on every request.
 - **The address holds the search.** The filter form writes to the query string and the list reads from it, so there is no second copy to keep in step. Invalid values in a typed address are ignored.
 - **Searching with a button.** One request per search, not one per keystroke.
 - **A small hook reads the API.** `useApiQuery` covers loading, errors, retries and cancelling the previous request. A library such as TanStack Query would add a cache, which two screens do not need.

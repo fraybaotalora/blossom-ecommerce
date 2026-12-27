@@ -1,7 +1,10 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useCallback, useMemo } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useApiQuery } from '../../../shared/hooks/useApiQuery.ts'
+import { useAuth } from '../../auth/context/AuthContext.ts'
 import { getProducts } from '../api/productsApi.ts'
 import { ProductFilterForm } from '../components/ProductFilterForm.tsx'
 import { ProductResults } from '../components/ProductResults.tsx'
@@ -10,6 +13,7 @@ import { NO_FILTERS, parseSearch, toSearchString, type ProductFilters } from '..
 export function CatalogPage() {
   const { search: queryString } = useLocation()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const search = useMemo(() => parseSearch(queryString), [queryString])
   const load = useCallback((signal: AbortSignal) => getProducts(search, signal), [search])
   const query = useApiQuery(load)
@@ -27,9 +31,14 @@ export function CatalogPage() {
   return (
     <>
       <title>Products | Blossom</title>
-      <Typography variant="h1" gutterBottom>
-        Products
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
+        <Typography variant="h1">Products</Typography>
+        {user?.role === 'ADMIN' && (
+          <Button component={Link} to="/products/new" variant="outlined">
+            New product
+          </Button>
+        )}
+      </Box>
       <ProductFilterForm
         applied={{ name, category, minPrice, maxPrice }}
         serverErrors={query.error?.fieldErrors ?? []}

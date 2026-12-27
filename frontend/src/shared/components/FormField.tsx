@@ -14,10 +14,10 @@ export function FormField({ registration, fieldError, hint, ...props }: FormFiel
 
   return (
     <TextField
+      required
       {...props}
       {...field}
       inputRef={ref}
-      required
       error={!!fieldError}
       helperText={fieldError?.message ?? hint}
     />

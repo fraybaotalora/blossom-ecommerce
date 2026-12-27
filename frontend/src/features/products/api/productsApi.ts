@@ -8,8 +8,7 @@ export const CATEGORIES = ['ELECTRONICS', 'BOOKS', 'CLOTHING', 'HOME', 'SOFTWARE
 
 export type Category = (typeof CATEGORIES)[number]
 
-interface BaseProduct {
-  id: number
+interface ProductData {
   name: string
   description: string
   category: Category
@@ -17,8 +16,16 @@ interface BaseProduct {
 }
 
 /** Only physical products have stock and, optionally, a weight in kilograms. */
-export type Product = BaseProduct &
-  ({ type: 'PHYSICAL'; stock: number; weight?: number } | { type: 'DIGITAL' })
+interface PhysicalData {
+  type: 'PHYSICAL'
+  stock: number
+  weight?: number
+}
+
+/** The download address of a digital product is left out, because public answers do not include it. */
+export type Product = { id: number } & ProductData & (PhysicalData | { type: 'DIGITAL' })
+
+export type NewProduct = ProductData & (PhysicalData | { type: 'DIGITAL'; downloadUrl: string })
 
 export async function getProducts({ page, ...filters }: ProductSearch, signal: AbortSignal) {
   const response = await apiClient.get<Page<Product>>('/products', {
@@ -39,5 +46,10 @@ export async function getProducts({ page, ...filters }: ProductSearch, signal: A
 
 export async function getProduct(id: number, signal: AbortSignal) {
   const response = await apiClient.get<Product>(`/products/${id}`, { signal })
+  return response.data
+}
+
+export async function createProduct(product: NewProduct) {
+  const response = await apiClient.post<Product>('/products', product)
   return response.data
 }
